@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="findicon：按关键词或手绘形状查找 Lucide 图标和自有图标" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f46e5' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E" />
+    <title>findicon · 搜图标，也可以画出来找</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./">findicon</a>
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input id="query" type="search" placeholder="按名称、标签或分类搜索，例如 arrow、下载" autocomplete="off" spellcheck="false" aria-label="关键词搜索" />
+      </label>
+      <button id="draw-toggle" class="button" type="button" aria-pressed="false" aria-controls="draw-panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5 4 20z" /><path d="m14.5 6 3 3" /></svg>
+        手绘
+      </button>
+    </header>
+
+    <div class="toolbar">
+      <div class="filters" role="group" aria-label="按来源筛选">
+        <button type="button" data-source="all" aria-pressed="true">全部 <span data-count="all"></span></button>
+        <button type="button" data-source="lucide" aria-pressed="false">Lucide <span data-count="lucide"></span></button>
+        <button type="button" data-source="custom" aria-pressed="false">自有图标 <span data-count="custom"></span></button>
+      </div>
+      <p id="status" class="status" role="status"></p>
+    </div>
+
+    <main class="layout">
+      <aside id="draw-panel" class="draw-panel" hidden>
+        <div class="pad">
+          <canvas id="pad" aria-label="手绘画布：在这里画出图标的大致形状"></canvas>
+          <p id="pad-hint" class="pad-hint">在这里画出图标的大致形状<br />比如圆、箭头、下载</p>
+        </div>
+        <div class="pad-actions">
+          <button id="undo" class="button small" type="button" disabled>撤销</button>
+          <button id="clear" class="button small" type="button" disabled>清空</button>
+          <label class="switch" title="开启：忽略画在哪里、画多大；关闭：位置和大小也参与比较">
+            <input id="fit" type="checkbox" checked />
+            自动适配
+          </label>
+        </div>
+        <p id="sketch-status" class="pad-note"></p>
+      </aside>
+
+      <section class="results">
+        <div id="grid" class="grid"></div>
+        <p id="empty" class="empty" hidden></p>
+        <div id="more"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        图标包含 <a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>（ISC License，© Lucide Icons and Contributors；其中源自 Feather 的图标按 MIT License，© Cole Bemis）和自有图标。
+        <button id="about-open" class="link" type="button">关于与许可证</button>
+      </p>
+    </footer>
+
+    <dialog id="detail" class="dialog">
+      <button class="dialog-close" type="button" data-close aria-label="关闭">×</button>
+      <div id="detail-preview" class="preview"></div>
+      <h2 id="detail-name"></h2>
+      <p id="detail-id" class="muted"></p>
+      <dl id="detail-meta" class="meta"></dl>
+      <div class="dialog-actions">
+        <button id="copy" class="button primary" type="button">复制 SVG</button>
+        <button id="download" class="button" type="button">下载 SVG</button>
+      </div>
+    </dialog>
+
+    <dialog id="about" class="dialog wide">
+      <button class="dialog-close" type="button" data-close aria-label="关闭">×</button>
+      <h2>关于 findicon</h2>
+      <p>
+        findicon 是一个本地运行的图标查找演示：可以按关键词搜索，也可以手绘一个形状来找相似图标。所有搜索都在浏览器里完成，不调用任何外部接口。
+      </p>
+      <p>
+        手绘匹配的思路参考了 Lucide 官方站点的公开实现（lucide-icons/lucide PR #5394，ISC License）。
+      </p>
+      <h3>Lucide 图标许可证</h3>
+      <p>Lucide 图标按 ISC License 授权；其中源自 Feather 的图标仍按 MIT License 授权。每个图标适用哪一种，点开图标可以看到。以下为随 <span id="lucide-version"></span> 分发的许可证全文：</p>
+      <pre id="lucide-license" class="license"></pre>
+      <h3>自有图标</h3>
+      <p>来自 <code>icons/custom/</code> 的图标按各自 JSON 里的 <code>license</code> 字段授权。文件名以 <code>sample-</code> 开头的是占位示例，不是真实的自有图标。</p>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
