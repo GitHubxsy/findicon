@@ -15,12 +15,15 @@ export class SketchSearch {
   private busy = false;
   private pending: SketchQuery | null = null;
   private requestId = 0;
+  private similarId = 0;
+  private similarQuery: { index: number; limit: number } | null = null;
 
   constructor(
     icons: IconRecord[],
     handlers: {
       onReady(indexed: number): void;
       onResult(matches: SketchMatch[]): void;
+      onSimilar(matches: SketchMatch[]): void;
       onError(message: string): void;
     },
   ) {
@@ -31,6 +34,9 @@ export class SketchSearch {
       } else if (data.type === 'error') {
         this.busy = false;
         handlers.onError(data.message);
+      } else if (data.type === 'similar') {
+        // 只回报最近一次查询
+        if (data.requestId === this.similarId) handlers.onSimilar(data.matches);
       } else {
         this.busy = false;
         // 已取消的搜索不再回报
@@ -45,7 +51,7 @@ export class SketchSearch {
   private async init(icons: IconRecord[]) {
     const sources = await Promise.all(
       icons.map(async (icon): Promise<SketchSource> => {
-        if (icon.sketchPath) return { path: icon.sketchPath };
+        if (icon.sketchPaths) return { paths: icon.sketchPaths };
         try {
           const raster = await rasterizeSvg(icon.svg);
           return raster && { raster };
@@ -67,6 +73,12 @@ export class SketchSearch {
     this.flush();
   }
 
+  /** 查找与某个图标形状相近的图标；索引还没建好时会等建好再查 */
+  similar(index: number, limit: number) {
+    this.similarQuery = { index, limit };
+    this.flush();
+  }
+
   /** 作废还没返回的搜索 */
   cancel() {
     this.pending = null;
@@ -74,6 +86,10 @@ export class SketchSearch {
   }
 
   private flush() {
+    if (this.ready && this.similarQuery) {
+      this.post({ type: 'similar', requestId: ++this.similarId, ...this.similarQuery });
+      this.similarQuery = null;
+    }
     if (!this.ready || this.busy || !this.pending) return;
     const query = this.pending;
     this.pending = null;

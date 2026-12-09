@@ -23,6 +23,10 @@
         <button type="button" data-source="lucide" aria-pressed="false">Lucide <span data-count="lucide"></span></button>
         <button type="button" data-source="custom" aria-pressed="false">自有图标 <span data-count="custom"></span></button>
       </div>
+      <div class="chips" role="group" aria-label="我的图标">
+        <button type="button" class="chip" data-view="favorites" aria-pressed="false">★ 收藏 <span data-view-count="favorites">0</span></button>
+        <button type="button" class="chip" data-view="recent" aria-pressed="false">最近使用 <span data-view-count="recent">0</span></button>
+      </div>
       <p id="status" class="status" role="status"></p>
     </div>
 
@@ -60,8 +64,13 @@
     <dialog id="detail" class="dialog">
       <button class="dialog-close" type="button" data-close aria-label="关闭">×</button>
       <div id="detail-preview" class="preview"></div>
-      <h2 id="detail-name"></h2>
-      <p id="detail-id" class="muted"></p>
+      <div class="detail-head">
+        <div>
+          <h2 id="detail-name"></h2>
+          <p id="detail-id" class="muted"></p>
+        </div>
+        <button id="favorite" class="button small" type="button" aria-pressed="false"></button>
+      </div>
       <dl id="detail-meta" class="meta"></dl>
       <div class="colors">
         <span class="colors-label">颜色</span>
@@ -75,6 +84,11 @@
         <button id="copy" class="button primary" type="button">复制 SVG</button>
         <button id="download" class="button" type="button">下载 SVG</button>
       </div>
+      <section class="similar">
+        <h3>相似图标</h3>
+        <p id="similar-note" class="muted"></p>
+        <div id="similar" class="similar-grid"></div>
+      </section>
     </dialog>
 
     <dialog id="about" class="dialog wide">

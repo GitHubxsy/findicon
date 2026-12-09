@@ -10,8 +10,13 @@ interface IconIndex {
 }
 
 type SourceFilter = 'all' | IconSource;
+type View = 'all' | 'favorites' | 'recent';
 
 const BATCH = 240;
+const SIMILAR_LIMIT = 12;
+const RECENT_LIMIT = 30;
+/** 先按形状取这么多候选，再结合名称和标签重排 */
+const SIMILAR_POOL = 80;
 const STYLE_LABEL = { stroke: '线性（描边）', fill: '填充' };
 /** 详情里的预设颜色；null 表示保持图标原色 */
 const PALETTE: (string | null)[] = [null, '#18181b', '#71717a', '#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#4f46e5', '#a855f7', '#ffffff'];
@@ -32,6 +37,29 @@ const fitInput = $<HTMLInputElement>('#fit');
 const detail = $<HTMLDialogElement>('#detail');
 const about = $<HTMLDialogElement>('#about');
 const toast = $('#toast');
+
+/** 收藏和最近使用只存在这台设备的浏览器里（localStorage），存的是图标 id */
+const storage = {
+  load(key: string): string[] {
+    try {
+      const value = JSON.parse(localStorage.getItem(`findicon:${key}`) ?? '[]');
+      return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [];
+    } catch {
+      return [];
+    }
+  },
+  save(key: string, ids: string[]) {
+    try {
+      localStorage.setItem(`findicon:${key}`, JSON.stringify(ids));
+    } catch {
+      // 无痕模式或存储已满时存不了，本次会话内仍然有效
+    }
+  },
+};
+
+const favorites = new Set(storage.load('favorites'));
+let recent = storage.load('recent');
+let view: View = 'all';
 
 let icons: IconRecord[] = [];
 let haystacks: string[] = [];
@@ -62,10 +90,14 @@ function showToast(message: string) {
 /** 关键词搜索：匹配名称、标签、分类，不区分大小写；多个词需同时命中。与来源筛选叠加 */
 function filterIcons() {
   const words = queryInput.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits: { index: number; rank: number; length: number }[] = [];
+  const hits: { index: number; rank: number; length: number; order: number }[] = [];
 
   icons.forEach((icon, index) => {
     if (source !== 'all' && icon.source !== source) return;
+    if (view === 'favorites' && !favorites.has(icon.id)) return;
+    // 「最近使用」里最近用过的排前面
+    const order = view === 'recent' ? recent.indexOf(icon.id) : index;
+    if (order < 0) return;
     if (!words.every((word) => haystacks[index].includes(word))) return;
     const name = icon.name.toLowerCase();
     const first = words[0] ?? '';
@@ -79,11 +111,11 @@ function filterIcons() {
             ? 2
             : 3;
     // 同档里名字更短的更可能是「本体」（heart 排在 book-heart 前面）
-    hits.push({ index, rank, length: first ? name.split('-').length : 0 });
+    hits.push({ index, rank, length: first ? name.split('-').length : 0, order });
   });
 
   return hits
-    .sort((a, b) => a.rank - b.rank || a.length - b.length || a.index - b.index)
+    .sort((a, b) => a.rank - b.rank || a.length - b.length || a.order - b.order)
     .map((hit) => hit.index);
 }
 
@@ -91,7 +123,7 @@ const isSketching = () => pad.strokes.length > 0;
 
 function update() {
   const base = filterIcons();
-  const filtered = source !== 'all' || queryInput.value.trim() !== '';
+  const filtered = source !== 'all' || view !== 'all' || queryInput.value.trim() !== '';
 
   if (isSketching() && sketch && base.length) {
     // 结果由 Worker 算完后通过 showMatches 更新
@@ -122,7 +154,11 @@ function show(indices: number[], message: string) {
   empty.hidden = indices.length > 0;
   empty.textContent = isSketching()
     ? '没有找到形状接近的图标，换个画法或放宽筛选试试。'
-    : '没有匹配的图标，换个关键词或来源试试。';
+    : view === 'favorites' && !favorites.size
+      ? '还没有收藏。点开图标，点「收藏」就会出现在这里。'
+      : view === 'recent' && !recent.length
+        ? '还没有使用记录。复制或下载过的图标会出现在这里。'
+        : '没有匹配的图标，换个关键词或筛选条件试试。';
   renderMore();
 }
 
@@ -133,9 +169,9 @@ function renderMore() {
     const title = `${icon.name} · 来源：${sourceLabel(icon)}${score === undefined ? '' : ` · 差异分 ${score.toFixed(2)}`}`;
     const badge = icon.source === 'custom' ? `<span class="badge">${icon.sample ? '示例' : '自有'}</span>` : '';
     return (
-      `<button class="cell" type="button" data-index="${index}" title="${escapeHtml(title)}">` +
+      `<button class="cell${favorites.has(icon.id) ? ' fav' : ''}" type="button" data-index="${index}" title="${escapeHtml(title)}">` +
       `<span class="glyph">${icon.svg}</span><span class="name">${escapeHtml(icon.name)}</span>${badge}` +
-      `<span class="origin">${sourceLabel(icon)}</span></button>`
+      `<span class="origin">${sourceLabel(icon)}</span><span class="fav-mark" aria-hidden="true">★</span></button>`
     );
   });
   grid.insertAdjacentHTML('beforeend', html.join(''));
@@ -174,9 +210,86 @@ function setColor(next: string | null) {
   renderColor();
 }
 
+/** 名称里的单词，用来判断两个图标是不是同一类东西 */
+const nameWords = (icon: IconRecord) => (icon.source === 'lucide' ? icon.name.split('-') : []);
+
+/**
+ * 相似图标的排序：以形状差异分为主，名称有相同单词、标签有重合的再往前提。
+ * 只靠形状的话，没有明显「长得像」的图标时结果会比较随机。
+ */
+function rankSimilar(target: IconRecord, candidates: SketchMatch[]) {
+  const words = new Set(nameWords(target));
+  const tags = new Set(target.tags);
+  return candidates
+    .map(({ index, score }) => {
+      const icon = icons[index];
+      const sharedWords = nameWords(icon).filter((word) => words.has(word)).length;
+      const sharedTags = icon.tags.filter((tag) => tags.has(tag)).length;
+      return { index, score: score - Math.min(sharedWords, 2) * 2.5 - Math.min(sharedTags, 10) * 0.15 };
+    })
+    .sort((a, b) => a.score - b.score)
+    .slice(0, SIMILAR_LIMIT);
+}
+
+function renderCounts() {
+  const known = new Set(icons.map((icon) => icon.id));
+  const counts = {
+    favorites: [...favorites].filter((id) => known.has(id)).length,
+    recent: recent.filter((id) => known.has(id)).length,
+  };
+  for (const label of document.querySelectorAll<HTMLElement>('[data-view-count]')) {
+    label.textContent = String(counts[label.dataset.viewCount as keyof typeof counts]);
+  }
+}
+
+function renderFavorite() {
+  if (!selected) return;
+  const on = favorites.has(selected.id);
+  const button = $('#favorite');
+  button.textContent = on ? '★ 已收藏' : '☆ 收藏';
+  button.setAttribute('aria-pressed', String(on));
+}
+
+function toggleFavorite(icon: IconRecord) {
+  const on = !favorites.has(icon.id);
+  if (on) favorites.add(icon.id);
+  else favorites.delete(icon.id);
+  storage.save('favorites', [...favorites]);
+  renderFavorite();
+  renderCounts();
+  grid.querySelector(`.cell[data-index="${icons.indexOf(icon)}"]`)?.classList.toggle('fav', on);
+  showToast(on ? '已收藏' : '已取消收藏');
+}
+
+/** 复制或下载过才算「使用」，只是点开看不算 */
+function markUsed(icon: IconRecord) {
+  recent = [icon.id, ...recent.filter((id) => id !== icon.id)].slice(0, RECENT_LIMIT);
+  storage.save('recent', recent);
+  renderCounts();
+}
+
+function showSimilar(candidates: SketchMatch[]) {
+  if (!selected) return;
+  const matches = rankSimilar(selected, candidates);
+  $('#similar-note').textContent = matches.length ? '' : '没有找到形状相近的图标。';
+  $('#similar').innerHTML = matches
+    .map(({ index }) => {
+      const icon = icons[index];
+      const title = `${icon.name} · 来源：${sourceLabel(icon)}`;
+      return `<button class="similar-cell" type="button" data-index="${index}" title="${escapeHtml(title)}" aria-label="${escapeHtml(icon.name)}">${icon.svg}</button>`;
+    })
+    .join('');
+}
+
 function openDetail(icon: IconRecord) {
   selected = icon;
   renderColor();
+  renderFavorite();
+  // 相似图标由 Worker 按形状算出来，先清空再等结果
+  $('#similar').textContent = '';
+  $('#similar-note').textContent = sketchReady ? '正在查找…' : '正在建立手绘索引，稍后显示…';
+  sketch?.similar(icons.indexOf(icon), SIMILAR_POOL);
+  detail.scrollTop = 0;
   $('#detail-name').textContent = icon.name;
   $('#detail-id').textContent = icon.id;
   const rows: [string, string][] = [
@@ -194,7 +307,7 @@ function openDetail(icon: IconRecord) {
         : `<dt>${term}</dt><dd>${escapeHtml(value)}</dd>`,
     )
     .join('');
-  detail.showModal();
+  if (!detail.open) detail.showModal();
 }
 
 async function copySvg(icon: IconRecord) {
@@ -213,6 +326,7 @@ async function copySvg(icon: IconRecord) {
     area.remove();
     if (!copied) return showToast('复制失败，请手动复制');
   }
+  markUsed(icon);
   showToast(color ? `已复制 SVG（${color}）` : '已复制 SVG');
 }
 
@@ -222,6 +336,7 @@ function downloadSvg(icon: IconRecord) {
   link.download = `${icon.id.split(':')[1]}.svg`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  markUsed(icon);
   showToast(`已下载 ${link.download}`);
 }
 
@@ -241,6 +356,22 @@ function bindEvents() {
     });
   }
 
+  for (const chip of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
+    chip.addEventListener('click', () => {
+      // 再点一次已选中的就取消
+      view = view === chip.dataset.view ? 'all' : (chip.dataset.view as View);
+      for (const other of document.querySelectorAll<HTMLElement>('[data-view]')) {
+        other.setAttribute('aria-pressed', String(other.dataset.view === view));
+      }
+      update();
+    });
+  }
+  $('#favorite').addEventListener('click', () => selected && toggleFavorite(selected));
+  // 在「收藏 / 最近使用」视图里改动后，关掉详情时刷新列表
+  detail.addEventListener('close', () => {
+    if (view !== 'all') update();
+  });
+
   grid.addEventListener('click', (event) => {
     const cell = (event.target as Element).closest<HTMLElement>('.cell');
     if (cell) openDetail(icons[Number(cell.dataset.index)]);
@@ -259,6 +390,10 @@ function bindEvents() {
     setColor((event.target as HTMLInputElement).value);
   });
 
+  $('#similar').addEventListener('click', (event) => {
+    const cell = (event.target as Element).closest<HTMLElement>('.similar-cell');
+    if (cell) openDetail(icons[Number(cell.dataset.index)]);
+  });
   $('#detail-meta').addEventListener('click', (event) => {
     (event.target as Element).closest('.one-line')?.classList.toggle('expanded');
   });
@@ -292,6 +427,7 @@ async function start() {
   for (const label of document.querySelectorAll<HTMLElement>('[data-count]')) {
     label.textContent = String(count(label.dataset.count as SourceFilter));
   }
+  renderCounts();
   $('#lucide-version').textContent = `lucide-static v${index.lucide.version}`;
   $('#lucide-license').textContent = index.lucide.license;
 
@@ -304,6 +440,7 @@ async function start() {
       sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
     },
     onResult: showMatches,
+    onSimilar: showSimilar,
     onError(message) {
       sketchStatus.textContent = `手绘搜索出错：${message}`;
     },

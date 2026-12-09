@@ -1,6 +1,6 @@
 // 手绘搜索 Worker：建立形状索引并执行匹配，不占用页面主线程。
 import type { Point, SketchSource, WorkerRequest, WorkerResponse } from '../types';
-import { buildShape, searchBySketch, type Shape } from './match';
+import { buildShape, findSimilar, searchBySketch, type Shape } from './match';
 import { traceOutline } from './outline';
 import { RASTER_SIZE } from './raster';
 
@@ -29,9 +29,10 @@ function sampleOutlines(sources: SketchSource[]) {
     if (!source) return null;
     const points: Point[] = [];
 
-    if ('path' in source) {
+    if ('paths' in source) {
       context.clearRect(0, 0, 24, 24);
-      context.stroke(new Path2D(source.path));
+      // 必须逐个描：以相对指令 m 开头的路径拼在一起会接着上一段的终点画，位置就错了
+      for (const path of source.paths) context.stroke(new Path2D(path));
       const { data } = context.getImageData(0, 0, RASTER_SIZE, RASTER_SIZE);
       for (let pixel = 0; pixel < RASTER_SIZE * RASTER_SIZE; pixel++) {
         if (data[pixel * 4 + 3] >= 128) points.push([pixel % RASTER_SIZE, Math.floor(pixel / RASTER_SIZE)]);
@@ -63,6 +64,9 @@ scope.onmessage = ({ data }) => {
       shapes.fit = shapes.framed = undefined;
       getShapes(true);
       scope.postMessage({ type: 'ready', indexed: outlines.filter(Boolean).length });
+    } else if (data.type === 'similar') {
+      const matches = findSimilar(getShapes(true), data.index, outlines[data.index], RASTER_SIZE, data.limit);
+      scope.postMessage({ type: 'similar', requestId: data.requestId, matches });
     } else {
       const matches = searchBySketch(data.strokes, getShapes(data.fit), data.fit, data.frame, data.allowed);
       scope.postMessage({ type: 'result', requestId: data.requestId, matches });

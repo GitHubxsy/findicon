@@ -209,3 +209,43 @@ export function searchBySketch(
     .slice(0, RESULT_LIMIT)
     .map(({ index: iconIndex, score }) => ({ index: iconIndex, score }));
 }
+
+/** 转 90°/180°/270° 和左右、上下翻转：朝向不同的同类图标（各个方向的箭头）也算相似 */
+const ORIENTATIONS: ((x: number, y: number) => Point)[] = [
+  (x, y) => [-y, x],
+  (x, y) => [-x, -y],
+  (x, y) => [y, -x],
+  (x, y) => [-x, y],
+  (x, y) => [x, -y],
+];
+const ORIENTATION_PENALTY = 1.5;
+
+/**
+ * 找出与某个图标形状最接近的其他图标：把它自己的形状当作草图去打分，
+ * 并且换几个朝向各比一次，取最好的结果。
+ */
+export function findSimilar(
+  index: (Shape | undefined)[],
+  target: number,
+  points: Point[] | null,
+  frame: number,
+  limit: number,
+): SketchMatch[] {
+  const shape = index[target];
+  if (!shape || !points) return [];
+
+  const variants = [{ shape, penalty: 0 }];
+  for (const turn of ORIENTATIONS) {
+    const turned = buildShape(points.map(([x, y]) => [turn(x, y)]), true, frame);
+    if (turned) variants.push({ shape: turned, penalty: ORIENTATION_PENALTY });
+  }
+
+  const scored: SketchMatch[] = [];
+  index.forEach((icon, iconIndex) => {
+    if (!icon || iconIndex === target) return;
+    let score = Infinity;
+    for (const variant of variants) score = Math.min(score, scoreShapes(variant.shape, icon) + variant.penalty);
+    scored.push({ index: iconIndex, score });
+  });
+  return scored.sort((a, b) => a.score - b.score).slice(0, limit);
+}

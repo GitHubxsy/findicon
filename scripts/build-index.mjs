@@ -97,7 +97,7 @@ function readLucide() {
       svg: compact(svgs.get(name)),
       license: names.some((item) => feather.has(item)) ? 'MIT（源自 Feather）' : 'ISC',
       style: 'stroke',
-      sketchPath: nodes[name].map(nodeToPath).join(''),
+      sketchPaths: nodes[name].map(nodeToPath).filter(Boolean),
     };
   });
   return { version, license, icons };

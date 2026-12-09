@@ -16,8 +16,8 @@ export interface IconRecord {
   sample?: boolean;
   /** 仅 Lucide：由图标名译出的中文词（官方只有英文名） */
   nameZh?: string[];
-  /** 仅 Lucide：合并后的 path 数据，用于手绘索引 */
-  sketchPath?: string;
+  /** 仅 Lucide：每个图形元素的 path 数据，用于手绘索引 */
+  sketchPaths?: string[];
 }
 
 /** 自有图标在主线程栅格化后的结果，交给 Worker 提取轮廓 */
@@ -31,7 +31,7 @@ export interface RasterMask {
   padY: number;
 }
 
-export type SketchSource = { path: string } | { raster: RasterMask } | null;
+export type SketchSource = { paths: string[] } | { raster: RasterMask } | null;
 
 export interface SketchMatch {
   index: number;
@@ -48,9 +48,11 @@ export type WorkerRequest =
       fit: boolean;
       /** 只在这些图标里找；null 表示全部 */
       allowed: number[] | null;
-    };
+    }
+  | { type: 'similar'; requestId: number; index: number; limit: number };
 
 export type WorkerResponse =
   | { type: 'ready'; indexed: number }
   | { type: 'error'; message: string }
-  | { type: 'result'; requestId: number; matches: SketchMatch[] };
+  | { type: 'result'; requestId: number; matches: SketchMatch[] }
+  | { type: 'similar'; requestId: number; matches: SketchMatch[] };
