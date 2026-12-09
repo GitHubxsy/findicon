@@ -29,6 +29,12 @@ pnpm dev
 | `pnpm preview` | 本地预览构建结果 |
 | `pnpm fetch:lucide-meta` | 升级 `lucide-static` 后，重新拉取 Lucide 的分类数据 |
 
+## 在线访问与部署
+
+在线地址：https://githubxsy.github.io/findicon/
+
+每次推送到 `main` 分支，GitHub Actions（`.github/workflows/deploy.yml`）会自动构建并发布到 GitHub Pages，所以把自有图标提交并推送后，线上也会跟着更新。注意 Pages 站点是公开的，`icons/custom/` 里的图标任何人都能访问和下载。
+
 ## 如何加入自有图标
 
 1. 把图标放进 `icons/custom/`，每个图标两个同名文件：
