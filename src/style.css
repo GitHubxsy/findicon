@@ -554,10 +554,18 @@ button {
   }
 }
 
-/* 标签可能很多，限高滚动 */
-.meta dd {
+/* 标签只占一行，点击展开后限高滚动 */
+.meta .one-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.meta .one-line.expanded {
   max-height: 7.5em;
   overflow-y: auto;
+  white-space: normal;
 }
 
 .colors {

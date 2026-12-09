@@ -186,8 +186,13 @@ function openDetail(icon: IconRecord) {
     ['分类', icon.categories.join('、') || '—'],
     ['标签', [...new Set([...(icon.nameZh ?? []), ...icon.tags])].join('、') || '—'],
   ];
+  // 标签可能有几十个：只占一行，点一下展开或收起
   $('#detail-meta').innerHTML = rows
-    .map(([term, value]) => `<dt>${term}</dt><dd>${escapeHtml(value)}</dd>`)
+    .map(([term, value]) =>
+      term === '标签'
+        ? `<dt>${term}</dt><dd class="one-line" title="点击展开或收起">${escapeHtml(value)}</dd>`
+        : `<dt>${term}</dt><dd>${escapeHtml(value)}</dd>`,
+    )
     .join('');
   detail.showModal();
 }
@@ -254,6 +259,9 @@ function bindEvents() {
     setColor((event.target as HTMLInputElement).value);
   });
 
+  $('#detail-meta').addEventListener('click', (event) => {
+    (event.target as Element).closest('.one-line')?.classList.toggle('expanded');
+  });
   $('#copy').addEventListener('click', () => selected && void copySvg(selected));
   $('#download').addEventListener('click', () => selected && downloadSvg(selected));
   $('#about-open').addEventListener('click', () => about.showModal());
