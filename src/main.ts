@@ -24,8 +24,6 @@ const more = $('#more');
 const empty = $('#empty');
 const status = $('#status');
 const queryInput = $<HTMLInputElement>('#query');
-const drawToggle = $<HTMLButtonElement>('#draw-toggle');
-const drawPanel = $('#draw-panel');
 const sketchStatus = $('#sketch-status');
 const fitInput = $<HTMLInputElement>('#fit');
 const detail = $<HTMLDialogElement>('#detail');
@@ -59,21 +57,32 @@ function showToast(message: string) {
 /** 关键词搜索：匹配名称、标签、分类，不区分大小写；多个词需同时命中。与来源筛选叠加 */
 function filterIcons() {
   const words = queryInput.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits: { index: number; rank: number }[] = [];
+  const hits: { index: number; rank: number; length: number }[] = [];
 
   icons.forEach((icon, index) => {
     if (source !== 'all' && icon.source !== source) return;
     if (!words.every((word) => haystacks[index].includes(word))) return;
     const name = icon.name.toLowerCase();
     const first = words[0] ?? '';
-    const rank = !first ? 0 : name === first ? 0 : name.startsWith(first) ? 1 : name.includes(first) ? 2 : 3;
-    hits.push({ index, rank });
+    const nameZh = icon.nameZh ?? [];
+    const rank =
+      !first || name === first || nameZh.includes(first)
+        ? 0
+        : name.startsWith(first)
+          ? 1
+          : name.includes(first) || nameZh.some((word) => word.includes(first))
+            ? 2
+            : 3;
+    // 同档里名字更短的更可能是「本体」（heart 排在 book-heart 前面）
+    hits.push({ index, rank, length: first ? name.split('-').length : 0 });
   });
 
-  return hits.sort((a, b) => a.rank - b.rank || a.index - b.index).map((hit) => hit.index);
+  return hits
+    .sort((a, b) => a.rank - b.rank || a.length - b.length || a.index - b.index)
+    .map((hit) => hit.index);
 }
 
-const isSketching = () => !drawPanel.hidden && pad.strokes.length > 0;
+const isSketching = () => pad.strokes.length > 0;
 
 function update() {
   const base = filterIcons();
@@ -149,7 +158,7 @@ function openDetail(icon: IconRecord) {
     ['许可证', icon.license],
     ['风格', STYLE_LABEL[icon.style]],
     ['分类', icon.categories.join('、') || '—'],
-    ['标签', icon.tags.join('、') || '—'],
+    ['标签', [...new Set([...(icon.nameZh ?? []), ...icon.tags])].join('、') || '—'],
   ];
   $('#detail-meta').innerHTML = rows
     .map(([term, value]) => `<dt>${term}</dt><dd>${escapeHtml(value)}</dd>`)
@@ -200,13 +209,6 @@ function bindEvents() {
     });
   }
 
-  drawToggle.addEventListener('click', () => {
-    drawPanel.hidden = !drawPanel.hidden;
-    drawToggle.setAttribute('aria-pressed', String(!drawPanel.hidden));
-    document.body.classList.toggle('drawing', !drawPanel.hidden);
-    update();
-  });
-
   grid.addEventListener('click', (event) => {
     const cell = (event.target as Element).closest<HTMLElement>('.cell');
     if (cell) openDetail(icons[Number(cell.dataset.index)]);
@@ -234,7 +236,7 @@ async function start() {
 
   icons = index.icons;
   haystacks = icons.map((icon) =>
-    [icon.name, icon.id, ...icon.tags, ...icon.categories].join('\n').toLowerCase(),
+    [icon.name, icon.id, ...(icon.nameZh ?? []), ...icon.tags, ...icon.categories].join('\n').toLowerCase(),
   );
 
   const count = (filter: SourceFilter) =>

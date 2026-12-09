@@ -14,6 +14,8 @@ export interface IconRecord {
   style: IconStyle;
   /** 仅自有图标：文件名以 sample- 开头的占位示例 */
   sample?: boolean;
+  /** 仅 Lucide：由图标名译出的中文词（官方只有英文名） */
+  nameZh?: string[];
   /** 仅 Lucide：合并后的 path 数据，用于手绘索引 */
   sketchPath?: string;
 }

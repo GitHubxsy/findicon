@@ -22,12 +22,23 @@ try {
   execFileSync('tar', ['-xzf', archive, '-C', work, `lucide-${version}/icons`]);
 
   const dir = join(work, `lucide-${version}/icons`);
-  const categories = {};
+  const raw = {};
   for (const file of readdirSync(dir).sort()) {
     if (!file.endsWith('.json')) continue;
     const meta = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-    categories[file.slice(0, -5)] = meta.categories ?? [];
+    raw[file.slice(0, -5)] = meta.categories ?? [];
   }
+
+  // 变体图标用 "$extends:基础图标" 表示沿用基础图标的分类，这里展开成实际分类
+  const resolve = (name, seen = new Set()) => {
+    if (seen.has(name)) return [];
+    seen.add(name);
+    return (raw[name] ?? []).flatMap((item) =>
+      item.startsWith('$extends:') ? resolve(item.slice(9), seen) : [item],
+    );
+  };
+  const categories = {};
+  for (const name of Object.keys(raw)) categories[name] = [...new Set(resolve(name))];
 
   writeFileSync(
     join(root, 'data/lucide-categories.json'),

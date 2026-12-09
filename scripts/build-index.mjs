@@ -57,6 +57,11 @@ function readLucide() {
   const { categories } = readJson(join(ROOT, 'data/lucide-categories.json'));
   const license = readFileSync(join(LUCIDE_DIR, 'LICENSE'), 'utf8');
 
+  // Lucide 官方只有英文标签。这里按中文词表（英文词 → 中文搜索词）给每个图标补上中文标签，
+  // 来源是图标名里的每个单词、整个名字、原有标签和分类
+  const zh = readJson(join(ROOT, 'data/lucide-zh.json'));
+  const chinese = (words) => [...new Set(words.flatMap((word) => zh[word.toLowerCase()] ?? []))];
+
   // lucide-static 的 icons/ 里除了正式图标还有旧名字（别名）文件，按内容归并回正式图标
   const canonical = new Map();
   const svgs = new Map();
@@ -80,11 +85,14 @@ function readLucide() {
   const { version } = readJson(join(LUCIDE_DIR, 'package.json'));
   const icons = Object.keys(nodes).map((name) => {
     const names = [name, ...(aliases.get(name) ?? [])];
+    const englishTags = [...(tags[name] ?? []), ...names.slice(1)];
     return {
       id: `lucide:${name}`,
       source: 'lucide',
       name,
-      tags: [...new Set([...(tags[name] ?? []), ...names.slice(1)])],
+      tags: [...new Set([...englishTags, ...chinese([...englishTags, ...(categories[name] ?? [])])])],
+      // 由图标名直接译出的中文词，搜索时排在只靠标签命中的图标前面
+      nameZh: chinese([name, ...name.split('-')]),
       categories: categories[name] ?? [],
       svg: compact(svgs.get(name)),
       license: names.some((item) => feather.has(item)) ? 'MIT（源自 Feather）' : 'ISC',

@@ -72,7 +72,6 @@ button {
   flex: 1;
   min-width: 0;
   max-width: 560px;
-  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -187,14 +186,10 @@ button {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   gap: 20px;
   padding: 14px 20px 32px;
   align-items: start;
-}
-
-body.drawing .layout {
-  grid-template-columns: 300px minmax(0, 1fr);
 }
 
 .draw-panel {
@@ -519,8 +514,7 @@ body.drawing .layout {
     padding: 12px 12px 0;
   }
 
-  .layout,
-  body.drawing .layout {
+  .layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     padding: 12px 12px 24px;
@@ -558,4 +552,10 @@ body.drawing .layout {
     grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
     gap: 6px;
   }
+}
+
+/* 标签可能很多，限高滚动 */
+.meta dd {
+  max-height: 7.5em;
+  overflow-y: auto;
 }

@@ -74,7 +74,8 @@ pnpm dev
 findicon/
 ├── icons/custom/            自有图标（.svg + 同名 .json），目前是 6 个 sample- 示例
 ├── data/
-│   └── lucide-categories.json   Lucide 各图标的分类（从官方仓库同版本提取）
+│   ├── lucide-categories.json   Lucide 各图标的分类（从官方仓库同版本提取）
+│   └── lucide-zh.json           中文词表：英文词 → 中文搜索词，用来给 Lucide 图标补中文标签
 ├── scripts/
 │   ├── build-index.mjs      读取 Lucide 和 icons/custom/，生成统一的图标索引
 │   └── fetch-lucide-meta.mjs    重新拉取 Lucide 分类数据
@@ -111,11 +112,17 @@ findicon/
 
 ### 关键词搜索
 
-匹配名称、标签和分类，不区分大小写；输入多个词时要求同时命中。可以和来源筛选（全部 / Lucide / 自有图标）叠加。名称完全相同或以关键词开头的排在前面。
+匹配名称、标签和分类，不区分大小写；输入多个词（空格分开）时要求同时命中，比如 `向右 箭头`。可以和来源筛选（全部 / Lucide / 自有图标）叠加。名称完全相同或以关键词开头的排在前面，同档里名字短的在前（`heart` 排在 `book-heart` 前面）。
+
+**中文搜索**：Lucide 官方只有英文名和英文标签，所以仓库里带了一份中文词表 `data/lucide-zh.json`（约 2500 个英文词，每个对应 1～3 个中文搜索词）。生成索引时，会按图标名里的每个单词、原有标签和分类查词表，给每个 Lucide 图标补上中文标签，所以搜 `下载`、`垃圾桶`、`设置`、`首页` 都能找到对应图标。
+
+- 觉得某个词搜不到或译得不好，直接改 `data/lucide-zh.json`（格式 `"英文词": ["中文一", "中文二"]`），然后重新生成索引即可。
+- 中文是按包含关系匹配的，词越短命中越多（比如 `删除` 会带出所有含「x」「off」的图标），相关度高的排在前面。
+- 自有图标的中文搜索靠它自己 JSON 里的 `name` 和 `tags`。
 
 ### 手绘搜索
 
-全部在浏览器里的 Web Worker 中计算，思路参考 Lucide 官方站点的公开实现（[lucide-icons/lucide PR #5394](https://github.com/lucide-icons/lucide/pull/5394) 中的 `searchIconsBySketch.ts`、`sketchGrid.ts`，ISC 许可证），打分权重沿用了该实现的取值。
+手绘框固定显示在页面左侧（手机上固定在顶部），画了就按形状找，清空后回到普通列表。全部在浏览器里的 Web Worker 中计算，思路参考 Lucide 官方站点的公开实现（[lucide-icons/lucide PR #5394](https://github.com/lucide-icons/lucide/pull/5394) 中的 `searchIconsBySketch.ts`、`sketchGrid.ts`，ISC 许可证），打分权重沿用了该实现的取值。
 
 1. **归一化草图**：把笔画按外框等比缩放并居中到 32×32 的网格上，所以画在画布的哪里、画多大都不影响结果。关掉「自动适配」后则保留位置和大小，与图标在自己画框里的位置对比。
 2. **给图标建索引**（页面打开后在 Worker 里做一次，约 1 秒）：
