@@ -1,3 +1,5 @@
+<p align="center"><img src="public/logo.png" alt="findicon" width="320" /></p>
+
 # findicon
 
 找图标的小工具：输入关键词，或者直接画出大概的形状，就能找到想要的图标，换个颜色后复制或下载 SVG。
