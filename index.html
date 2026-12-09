@@ -63,6 +63,14 @@
       <h2 id="detail-name"></h2>
       <p id="detail-id" class="muted"></p>
       <dl id="detail-meta" class="meta"></dl>
+      <div class="colors">
+        <span class="colors-label">颜色</span>
+        <div id="swatches" class="swatches" role="group" aria-label="选择颜色"></div>
+        <label class="swatch custom" title="自定义颜色">
+          <input id="color-input" type="color" value="#4f46e5" aria-label="自定义颜色" />
+        </label>
+        <span id="color-value" class="muted"></span>
+      </div>
       <div class="dialog-actions">
         <button id="copy" class="button primary" type="button">复制 SVG</button>
         <button id="download" class="button" type="button">下载 SVG</button>

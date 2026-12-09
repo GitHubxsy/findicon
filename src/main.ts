@@ -1,5 +1,6 @@
 import './style.css';
 import { DrawPad, FRAME } from './draw-pad';
+import { isLight, recolor } from './recolor';
 import { SketchSearch } from './sketch/client';
 import type { IconRecord, IconSource, SketchMatch } from './types';
 
@@ -12,6 +13,8 @@ type SourceFilter = 'all' | IconSource;
 
 const BATCH = 240;
 const STYLE_LABEL = { stroke: '线性（描边）', fill: '填充' };
+/** 详情里的预设颜色；null 表示保持图标原色 */
+const PALETTE: (string | null)[] = [null, '#18181b', '#71717a', '#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#4f46e5', '#a855f7', '#ffffff'];
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const escapeHtml = (text: string) =>
@@ -37,6 +40,8 @@ let visible: number[] = [];
 let scores = new Map<number, number>();
 let rendered = 0;
 let selected: IconRecord | null = null;
+/** 当前选的颜色，对预览、复制、下载都生效，切换图标时保留 */
+let color: string | null = null;
 let sketch: SketchSearch | null = null;
 let sketchReady = false;
 let toastTimer = 0;
@@ -148,9 +153,30 @@ const observer = new IntersectionObserver(
   { rootMargin: '800px' },
 );
 
+/** 按当前颜色输出的 SVG */
+const coloredSvg = (icon: IconRecord) => recolor(icon.svg, color);
+
+function renderColor() {
+  if (!selected) return;
+  const preview = $('#detail-preview');
+  preview.innerHTML = coloredSvg(selected);
+  preview.classList.toggle('dark', color !== null && isLight(color));
+  $('#color-value').textContent = color ?? '原色';
+  for (const swatch of document.querySelectorAll<HTMLElement>('#swatches .swatch')) {
+    swatch.setAttribute('aria-pressed', String((swatch.dataset.color || null) === color));
+  }
+  $('.swatch.custom').classList.toggle('active', color !== null && !PALETTE.includes(color));
+  if (color) $<HTMLInputElement>('#color-input').value = color;
+}
+
+function setColor(next: string | null) {
+  color = next;
+  renderColor();
+}
+
 function openDetail(icon: IconRecord) {
   selected = icon;
-  $('#detail-preview').innerHTML = icon.svg;
+  renderColor();
   $('#detail-name').textContent = icon.name;
   $('#detail-id').textContent = icon.id;
   const rows: [string, string][] = [
@@ -167,12 +193,13 @@ function openDetail(icon: IconRecord) {
 }
 
 async function copySvg(icon: IconRecord) {
+  const svg = coloredSvg(icon);
   try {
-    await navigator.clipboard.writeText(icon.svg);
+    await navigator.clipboard.writeText(svg);
   } catch {
     // 非安全上下文等情况下退回到旧方法
     const area = document.createElement('textarea');
-    area.value = icon.svg;
+    area.value = svg;
     area.style.position = 'fixed';
     area.style.opacity = '0';
     detail.append(area);
@@ -181,12 +208,12 @@ async function copySvg(icon: IconRecord) {
     area.remove();
     if (!copied) return showToast('复制失败，请手动复制');
   }
-  showToast('已复制 SVG');
+  showToast(color ? `已复制 SVG（${color}）` : '已复制 SVG');
 }
 
 function downloadSvg(icon: IconRecord) {
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([icon.svg], { type: 'image/svg+xml' }));
+  link.href = URL.createObjectURL(new Blob([coloredSvg(icon)], { type: 'image/svg+xml' }));
   link.download = `${icon.id.split(':')[1]}.svg`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -212,6 +239,19 @@ function bindEvents() {
   grid.addEventListener('click', (event) => {
     const cell = (event.target as Element).closest<HTMLElement>('.cell');
     if (cell) openDetail(icons[Number(cell.dataset.index)]);
+  });
+
+  $('#swatches').innerHTML = PALETTE.map((value) => {
+    const label = value ?? '原色';
+    const style = value ? ` style="--swatch:${value}"` : '';
+    return `<button class="swatch${value ? '' : ' original'}" type="button" data-color="${value ?? ''}" title="${label}" aria-label="${label}" aria-pressed="false"${style}></button>`;
+  }).join('');
+  $('#swatches').addEventListener('click', (event) => {
+    const swatch = (event.target as Element).closest<HTMLElement>('.swatch');
+    if (swatch) setColor(swatch.dataset.color || null);
+  });
+  $<HTMLInputElement>('#color-input').addEventListener('input', (event) => {
+    setColor((event.target as HTMLInputElement).value);
   });
 
   $('#copy').addEventListener('click', () => selected && void copySvg(selected));
