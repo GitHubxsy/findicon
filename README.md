@@ -103,4 +103,3 @@ Lucide 官方只有英文名和英文标签，中文搜索靠仓库里的词表 
 - **Lucide 图标**按 ISC License 授权，© Lucide Icons and Contributors。其中源自 Feather 的图标仍按 MIT License 授权，© 2013-present Cole Bemis。点开图标可以看到它适用哪一种；许可证全文在页面页脚的「关于与许可证」里，也在 `node_modules/lucide-static/LICENSE`。复制或下载的 Lucide SVG 保留了文件头的许可证注释。
 - **手绘搜索**的思路参考了 Lucide 官方站点的公开实现（[lucide-icons/lucide PR #5394](https://github.com/lucide-icons/lucide/pull/5394)，ISC License）。
 - **自有图标**按各自 JSON 里的 `license` 字段授权。
-- 本项目没有调用 everyicon.dev 的接口，也没有使用它的代码，只是交互方式上有参考。
