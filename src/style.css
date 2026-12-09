@@ -632,8 +632,12 @@ button {
   background-image: radial-gradient(#52525b 1px, transparent 1px);
 }
 
-.similar h3 {
-  margin: 18px 0 8px;
+.similar {
+  margin-top: 14px;
+}
+
+.similar .muted {
+  margin: 0 0 6px;
 }
 
 .similar-grid {

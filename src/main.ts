@@ -268,10 +268,19 @@ function markUsed(icon: IconRecord) {
   renderCounts();
 }
 
+/** 相似图标由 Worker 按形状算出来 */
+function findSimilar() {
+  if (!selected || !sketch) return;
+  $('#similar-find').hidden = true;
+  $('#similar-note').textContent = sketchReady ? '正在查找…' : '正在建立手绘索引，稍后显示…';
+  sketch.similar(icons.indexOf(selected), SIMILAR_POOL);
+}
+
 function showSimilar(candidates: SketchMatch[]) {
-  if (!selected) return;
+  // 结果回来时如果已经换了图标、还没再点查找，就不显示
+  if (!selected || !$('#similar-find').hidden) return;
   const matches = rankSimilar(selected, candidates);
-  $('#similar-note').textContent = matches.length ? '' : '没有找到形状相近的图标。';
+  $('#similar-note').textContent = matches.length ? '相似图标（点击切换）' : '没有找到形状相近的图标。';
   $('#similar').innerHTML = matches
     .map(({ index }) => {
       const icon = icons[index];
@@ -285,10 +294,10 @@ function openDetail(icon: IconRecord) {
   selected = icon;
   renderColor();
   renderFavorite();
-  // 相似图标由 Worker 按形状算出来，先清空再等结果
+  // 相似图标不自动查，点「查找相似图标」才开始
   $('#similar').textContent = '';
-  $('#similar-note').textContent = sketchReady ? '正在查找…' : '正在建立手绘索引，稍后显示…';
-  sketch?.similar(icons.indexOf(icon), SIMILAR_POOL);
+  $('#similar-note').textContent = '';
+  $('#similar-find').hidden = false;
   detail.scrollTop = 0;
   $('#detail-name').textContent = icon.name;
   $('#detail-id').textContent = icon.id;
@@ -390,6 +399,7 @@ function bindEvents() {
     setColor((event.target as HTMLInputElement).value);
   });
 
+  $('#similar-find').addEventListener('click', findSimilar);
   $('#similar').addEventListener('click', (event) => {
     const cell = (event.target as Element).closest<HTMLElement>('.similar-cell');
     if (cell) openDetail(icons[Number(cell.dataset.index)]);
