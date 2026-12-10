@@ -5,6 +5,7 @@ import { DrawPad, FRAME } from './draw-pad.ts';
 import { renderPng } from './export-png.ts';
 import { isLight, parseColor, recolor } from './recolor.ts';
 import { SketchSearch } from './sketch/client.ts';
+import { decodeSketch, encodeSketch } from './sketch-url.ts';
 import type { IconRecord, IconSource, SearchTiming, SketchMatch } from './types.ts';
 
 type SourceFilter = 'all' | IconSource;
@@ -80,6 +81,12 @@ let color: string | null = null;
 let sketchReady = false;
 let toastTimer = 0;
 let openWhenLoaded = -1;
+/** 网址里指定要打开、但数据还没到的图标 id */
+let openById = '';
+/** 网址里的草图（?draw= 的内容）。自己画的时候稍后才更新，从网址读进来的原样保留 */
+let drawParam = '';
+let drawTimer = 0;
+let loadingDraw = false;
 /** 还没到的数据批数 */
 let pendingChunks = DATA_CHUNKS.length;
 const indexById = new Map<string, number>();
@@ -128,6 +135,13 @@ const pad = new DrawPad($<HTMLCanvasElement>('#pad'), () => {
   // 没东西可擦了就回到画笔
   if (blank && pad.erasing) setEraser(false);
   update();
+  if (loadingDraw) return;
+  // 画的过程中不改网址，停笔片刻后再把草图写进去
+  clearTimeout(drawTimer);
+  drawTimer = window.setTimeout(() => {
+    drawParam = encodeSketch(pad.strokes);
+    syncUrl();
+  }, 300);
 });
 
 function setEraser(on: boolean) {
@@ -190,6 +204,12 @@ const isSketching = () => pad.strokes.length > 0;
 function update() {
   const base = filterIcons();
   const filtered = source !== 'all' || view !== 'all' || queryInput.value.trim() !== '';
+
+  if (!icons.length) {
+    // 数据还没到：没有条件就保留写在 HTML 里的首屏，有条件就先清掉，免得闪一下全部图标
+    if (filtered || isSketching()) show([], '正在加载…');
+    return;
+  }
 
   if (isSketching() && icons.length && base.length) {
     // 结果由 Worker 算完后通过 showMatches 更新
@@ -398,7 +418,96 @@ function renderFormat() {
   $('#download').textContent = format === 'svg' ? '下载 SVG' : '下载 PNG';
 }
 
-function openDetail(icon: IconRecord) {
+/**
+ * 当前状态对应的网址：搜索词、来源、收藏或最近使用、手绘的草图、打开的图标。
+ * 刷新后能回到原样，也可以把链接发给别人。（颜色、收藏不在里面）
+ */
+function stateUrl() {
+  const url = new URL(location.href);
+  const set = (name: string, value: string) => (value ? url.searchParams.set(name, value) : url.searchParams.delete(name));
+  set('q', queryInput.value.trim());
+  set('source', source === 'all' ? '' : source);
+  set('view', view === 'all' ? '' : view);
+  set('draw', drawParam);
+  set('fit', fitInput.checked ? '' : '0');
+  set('icon', detail.open && selected ? selected.id : '');
+  return url;
+}
+
+/** 把网址改成当前状态。push：新增一条历史记录（这样「后退」就是回到这之前） */
+function syncUrl(push = false) {
+  try {
+    if (push) history.pushState({ detail: true }, '', stateUrl());
+    else history.replaceState(history.state, '', stateUrl());
+  } catch {
+    // 个别浏览器限制改网址的频率，改不了不影响使用
+  }
+}
+
+function setSource(next: SourceFilter) {
+  source = next;
+  for (const button of document.querySelectorAll<HTMLElement>('[data-source]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.source === source));
+  }
+}
+
+function setView(next: View) {
+  view = next;
+  for (const chip of document.querySelectorAll<HTMLElement>('[data-view]')) {
+    chip.setAttribute('aria-pressed', String(chip.dataset.view === view));
+  }
+}
+
+/** 按网址恢复状态：页面打开时，以及点浏览器的前进、后退时 */
+function applyUrl() {
+  const params = new URLSearchParams(location.search);
+  const state = () => [queryInput.value.trim(), source, view, fitInput.checked].join('\n');
+  const before = state();
+  queryInput.value = params.get('q') ?? '';
+  fitInput.checked = params.get('fit') !== '0';
+  const wanted = params.get('source') ?? 'all';
+  setSource(document.querySelector(`[data-source="${CSS.escape(wanted)}"]`) ? (wanted as SourceFilter) : 'all');
+  const wantedView = params.get('view');
+  setView(wantedView === 'favorites' || wantedView === 'recent' ? wantedView : 'all');
+
+  const draw = params.get('draw') ?? '';
+  if (draw !== drawParam) {
+    clearTimeout(drawTimer);
+    const strokes = decodeSketch(draw);
+    // 认不出来的当作没画
+    drawParam = strokes.length ? draw : '';
+    loadingDraw = true;
+    // 画板换成网址里的草图，随之刷新结果
+    pad.load(strokes);
+    loadingDraw = false;
+  } else if (!icons.length || before !== state()) {
+    // 条件没变（只是打开或关掉详情）时不重排列表，保留滚动到的位置
+    update();
+  }
+
+  const id = params.get('icon') ?? '';
+  const index = indexById.get(id);
+  openById = '';
+  if (index !== undefined) openDetail(icons[index], 'keep');
+  else if (id && pendingChunks) openById = id;
+  else {
+    if (detail.open) detail.close();
+    if (id) dropMissingIcon();
+  }
+}
+
+/** 网址里的图标找不到（比如图标库升级后改了名） */
+function dropMissingIcon() {
+  openById = '';
+  syncUrl();
+  showToast('链接里的图标不存在');
+}
+
+/**
+ * 打开图标详情。history 决定网址怎么变：
+ * push 新增一条历史（从列表点开）；replace 替换当前这条（在详情里换图标）；keep 不动（按网址恢复时）
+ */
+function openDetail(icon: IconRecord, history: 'push' | 'replace' | 'keep' = 'replace') {
   selected = icon;
   renderColor();
   renderFavorite();
@@ -426,6 +535,8 @@ function openDetail(icon: IconRecord) {
     .join('');
   renderWeights(icon);
   if (!detail.open) detail.showModal();
+  // 已经在详情里时不再新增历史，「后退」始终是关掉详情
+  if (history !== 'keep') syncUrl(history === 'push' && !window.history.state?.detail);
 }
 
 /** 有多种样式的图标：列出来供切换 */
@@ -501,36 +612,42 @@ async function copyPng(icon: IconRecord) {
 }
 
 function bindEvents() {
-  queryInput.addEventListener('input', update);
-  fitInput.addEventListener('change', update);
+  queryInput.addEventListener('input', () => {
+    update();
+    syncUrl();
+  });
+  addEventListener('popstate', applyUrl);
+  fitInput.addEventListener('change', () => {
+    update();
+    syncUrl();
+  });
   $('#undo').addEventListener('click', () => pad.undo());
   $('#clear').addEventListener('click', () => pad.clear());
   $('#eraser').addEventListener('click', () => setEraser(!pad.erasing));
 
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-source]')) {
     button.addEventListener('click', () => {
-      source = button.dataset.source as SourceFilter;
-      for (const other of document.querySelectorAll('[data-source]')) {
-        other.setAttribute('aria-pressed', String(other === button));
-      }
+      setSource(button.dataset.source as SourceFilter);
       update();
+      syncUrl();
     });
   }
 
   for (const chip of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
     chip.addEventListener('click', () => {
       // 再点一次已选中的就取消
-      view = view === chip.dataset.view ? 'all' : (chip.dataset.view as View);
-      for (const other of document.querySelectorAll<HTMLElement>('[data-view]')) {
-        other.setAttribute('aria-pressed', String(other.dataset.view === view));
-      }
+      setView(view === chip.dataset.view ? 'all' : (chip.dataset.view as View));
       update();
+      syncUrl();
     });
   }
   $('#favorite').addEventListener('click', () => selected && toggleFavorite(selected));
   // 在「收藏 / 最近使用」视图里改动后，关掉详情时刷新列表
   detail.addEventListener('close', () => {
     if (view !== 'all') update();
+    // 详情是从列表点开的：退回点开之前的那条历史；是直接从链接打开的：只把网址里的图标去掉
+    if (history.state?.detail) history.back();
+    else syncUrl();
   });
 
   grid.addEventListener('click', (event) => {
@@ -538,7 +655,7 @@ function bindEvents() {
     if (!cell) return;
     const index = Number(cell.dataset.index);
     // 首屏的图标在数据下载完之前就能点：先记下，数据到了再打开
-    if (icons.length) openDetail(icons[index]);
+    if (icons.length) openDetail(icons[index], 'push');
     else openWhenLoaded = index;
   });
 
@@ -652,16 +769,27 @@ function addIcons(added: IconRecord[], libraries: Library[]) {
 
 async function start() {
   bindEvents();
+  // 前进、后退时列表停在原处，不让浏览器自己挪动
+  history.scrollRestoration = 'manual';
+  // 刷新前如果正开着详情，这一条历史不再算「从列表点开的」，关掉详情时只改网址、不后退
+  if (history.state?.detail) history.replaceState(null, '');
+  applyUrl();
 
   for (const chunk of DATA_CHUNKS) {
     const loaded = await loadIcons(`${DATA_URL}icons-${chunk}.json?v=${DATA_VERSION}`);
     pendingChunks--;
     addIcons(loaded.icons, loaded.libraries);
     if (openWhenLoaded >= 0 && icons[openWhenLoaded]) {
-      openDetail(icons[openWhenLoaded]);
+      openDetail(icons[openWhenLoaded], 'push');
       openWhenLoaded = -1;
     }
+    const wanted = indexById.get(openById);
+    if (wanted !== undefined) {
+      openById = '';
+      openDetail(icons[wanted], 'keep');
+    }
   }
+  if (openById) dropMissingIcon();
 
   // 离线缓存只在正式构建里启用，开发时不缓存
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {

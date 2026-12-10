@@ -13,7 +13,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== location.origin || request.headers.has('range')) return;
 
   const fixed = url.searchParams.has('v') || url.pathname.includes('/assets/');
-  event.respondWith(fixed ? cacheFirst(request, url) : staleWhileRevalidate(event, request));
+  // 页面网址里的参数（搜索词、筛选、打开的图标）只给页面脚本看，内容都是同一份：缓存时去掉
+  const target = request.mode === 'navigate' ? url.origin + url.pathname : request;
+  event.respondWith(fixed ? cacheFirst(request, url) : staleWhileRevalidate(event, request, target));
 });
 
 async function cacheFirst(request, url) {
@@ -46,17 +48,17 @@ async function prune(cache, url) {
 /** 最近一次打开页面时，后台有没有取到内容不同的新版本 */
 let pageChanged = Promise.resolve(false);
 
-async function staleWhileRevalidate(event, request) {
+async function staleWhileRevalidate(event, request, target) {
   const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
+  const cached = await cache.match(target);
 
   // 缓存里的页面内容要现在就读出来：等它被交给浏览器之后就读不了了
   const before = cached && request.mode === 'navigate' ? cached.clone().text() : null;
 
-  const refresh = fetch(request).then(async (response) => {
+  const refresh = fetch(target).then(async (response) => {
     if (!response.ok) return { response, changed: false };
     const changed = before !== null && (await before) !== (await response.clone().text());
-    await cache.put(request, response.clone());
+    await cache.put(target, response.clone());
     return { response, changed };
   });
   if (request.mode === 'navigate') {

@@ -164,6 +164,15 @@ export class DrawPad {
     this.changed();
   }
 
+  /** 换成另一幅草图（从链接里读出来的）；原来画的可以撤销回来 */
+  load(strokes: Point[][]) {
+    this.active = null;
+    this.rubbing = false;
+    if (this.strokes.length) this.history.push(this.strokes);
+    this.strokes = strokes;
+    this.changed();
+  }
+
   clear() {
     this.active = null;
     this.rubbing = false;

@@ -32,6 +32,19 @@ test('打开过一次后，断网也能打开、搜索和手绘', async ({ page,
   await page.fill('#query', '下载');
   expect(await names(page, 3)).toContain('download');
 
+  // 带参数的网址（刷新、别人发来的链接）断网时也能打开，而且不会每个网址各存一份页面
+  await page.reload();
+  await expect(page.locator('#query')).toHaveValue('下载');
+  expect(await names(page, 3)).toContain('download');
+  await page.goto('./?icon=lucide:heart');
+  await expect(page.locator('#detail-id')).toHaveText('lucide:heart');
+  await page.click('#detail [data-close]');
+  const pages = await page.evaluate(async () => {
+    const keys = await (await caches.open('findicon')).keys();
+    return keys.map((request) => request.url).filter((url) => !url.includes('/assets/') && !url.includes('/data/') && !/\.(svg|png)$/.test(url));
+  });
+  expect(pages.every((url) => !url.includes('?'))).toBe(true);
+
   await page.fill('#query', '');
   await waitForSketch(page);
   await draw(page, shapes.arrowRight);
