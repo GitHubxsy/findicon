@@ -108,3 +108,28 @@ test('Phosphor：手绘只出常规粗细；其他粗细也能查找相似图标
   await page.click('#copy');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('fill="#ef4444"');
 });
+
+test('Heroicons、Bootstrap：实心版本点开后切换，指明「实心」时直接出', async ({ page }) => {
+  await openApp(page);
+  await waitForAll(page);
+
+  await page.click('[data-source=heroicons]');
+  await page.fill('#query', 'home');
+  expect(await names(page, 5)).toEqual(['home', 'home-modern']);
+  await page.locator('.cell').first().click();
+  await expect(page.locator('#weights button')).toHaveText(['常规', '实心']);
+  await page.click('#weights button:text-is("实心")');
+  await expect(page.locator('#detail-id')).toHaveText('heroicons:home-solid');
+  await page.click('.swatch[data-color="#ef4444"]');
+  await page.click('[data-format=svg]');
+  await page.click('#copy');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('fill="#ef4444"');
+  await page.click('#detail [data-close]');
+
+  await page.click('[data-source=bootstrap]');
+  await page.fill('#query', '爱心 实心');
+  expect((await names(page, 1))[0]).toBe('heart-fill');
+  await page.fill('#query', '');
+  await draw(page, shapes.heart);
+  await expect.poll(() => names(page, 5)).toContain('heart');
+});

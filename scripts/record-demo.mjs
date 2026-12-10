@@ -95,7 +95,7 @@ await page.evaluate(() => {
 await page.mouse.move(cursor.x, cursor.y);
 
 // 1. 关键词搜索
-await caption('findicon：一万多个图标，搜得到也画得到');
+await caption('findicon：一万两千多个图标，搜得到也画得到');
 await shot(1.6);
 await caption('输入中文或英文关键词');
 await clickOn('#query', 0.3);

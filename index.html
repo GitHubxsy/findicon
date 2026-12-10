@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="findicon：按关键词或手绘形状查找 Lucide、Tabler、Phosphor 图标和自有图标" />
+    <meta name="description" content="findicon：按关键词或手绘形状查找 Lucide、Tabler、Phosphor、Heroicons、Bootstrap 图标和自有图标" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <!-- 图标数据和脚本同时开始下载，不用等脚本跑起来再请求 -->
@@ -27,6 +27,8 @@
         <button type="button" data-source="lucide" aria-pressed="false">Lucide <span data-count="lucide"><!--count:lucide--></span></button>
         <button type="button" data-source="tabler" aria-pressed="false">Tabler <span data-count="tabler"><!--count:tabler--></span></button>
         <button type="button" data-source="phosphor" aria-pressed="false">Phosphor <span data-count="phosphor"><!--count:phosphor--></span></button>
+        <button type="button" data-source="heroicons" aria-pressed="false">Heroicons <span data-count="heroicons"><!--count:heroicons--></span></button>
+        <button type="button" data-source="bootstrap" aria-pressed="false">Bootstrap <span data-count="bootstrap"><!--count:bootstrap--></span></button>
         <button type="button" data-source="custom" aria-pressed="false">自有图标 <span data-count="custom"><!--count:custom--></span></button>
       </div>
       <div class="chips" role="group" aria-label="我的图标">
@@ -62,7 +64,7 @@
 
     <footer class="footer">
       <p>
-        图标包含 <a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>（ISC License，© Lucide Icons and Contributors；其中源自 Feather 的图标按 MIT License，© Cole Bemis）、<a href="https://tabler.io/icons" target="_blank" rel="noreferrer">Tabler Icons</a>（MIT License，© Paweł Kuna）、<a href="https://phosphoricons.com" target="_blank" rel="noreferrer">Phosphor Icons</a>（MIT License，© Phosphor Icons）和自有图标。
+        图标包含 <a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>（ISC License，© Lucide Icons and Contributors；其中源自 Feather 的图标按 MIT License，© Cole Bemis）、<a href="https://tabler.io/icons" target="_blank" rel="noreferrer">Tabler Icons</a>（MIT License，© Paweł Kuna）、<a href="https://phosphoricons.com" target="_blank" rel="noreferrer">Phosphor Icons</a>（MIT License，© Phosphor Icons）、<a href="https://heroicons.com" target="_blank" rel="noreferrer">Heroicons</a>（MIT License，© Tailwind Labs, Inc.）、<a href="https://icons.getbootstrap.com" target="_blank" rel="noreferrer">Bootstrap Icons</a>（MIT License，© The Bootstrap Authors）和自有图标。
         <button class="link" type="button" data-about>关于与许可证</button>
       </p>
     </footer>
@@ -79,8 +81,8 @@
       </div>
       <dl id="detail-meta" class="meta"></dl>
       <div id="weights-row" class="colors export" hidden>
-        <span class="colors-label">粗细</span>
-        <div id="weights" class="filters" role="group" aria-label="选择粗细"></div>
+        <span class="colors-label">样式</span>
+        <div id="weights" class="filters" role="group" aria-label="选择样式"></div>
       </div>
       <div class="colors">
         <span class="colors-label">颜色</span>
@@ -124,7 +126,7 @@
       <p>
         手绘匹配的思路参考了 Lucide 官方站点的公开实现（lucide-icons/lucide PR #5394，ISC License）。
       </p>
-      <p>开源图标来自 Lucide、Tabler Icons 和 Phosphor Icons。Lucide 按 ISC License 授权，其中源自 Feather 的图标仍按 MIT License 授权；Tabler Icons 和 Phosphor Icons 按 MIT License 授权。每个图标适用哪一种，点开图标可以看到。以下是随图标数据分发的许可证全文。</p>
+      <p>开源图标来自 Lucide、Tabler Icons、Phosphor Icons、Heroicons 和 Bootstrap Icons。Lucide 按 ISC License 授权，其中源自 Feather 的图标仍按 MIT License 授权；其余四个库按 MIT License 授权。每个图标适用哪一种，点开图标可以看到。以下是随图标数据分发的许可证全文。</p>
       <div id="licenses"></div>
       <h3>自有图标</h3>
       <p>来自 <code>icons/custom/</code> 的图标按各自 JSON 里的 <code>license</code> 字段授权。文件名以 <code>sample-</code> 开头的是占位示例，不是真实的自有图标。</p>

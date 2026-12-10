@@ -2,7 +2,7 @@
 // 构建时把首屏的格子直接写进 index.html，页面还没下载完数据就能看到图标。
 import type { IconRecord } from './types.ts';
 
-const SOURCE_LABEL = { lucide: 'Lucide', tabler: 'Tabler', phosphor: 'Phosphor', custom: '自有图标' };
+const SOURCE_LABEL = { lucide: 'Lucide', tabler: 'Tabler', phosphor: 'Phosphor', heroicons: 'Heroicons', bootstrap: 'Bootstrap', custom: '自有图标' };
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 

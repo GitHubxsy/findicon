@@ -1,4 +1,4 @@
-export type IconSource = 'lucide' | 'tabler' | 'phosphor' | 'custom';
+export type IconSource = 'lucide' | 'tabler' | 'phosphor' | 'heroicons' | 'bootstrap' | 'custom';
 export type IconStyle = 'stroke' | 'fill';
 export type Point = [number, number];
 

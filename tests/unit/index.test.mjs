@@ -7,8 +7,10 @@ import { loadRecords, loadSketchIndex, readData } from './helpers.mjs';
 const { icons, libraries } = await loadRecords();
 const byId = new Map(icons.map((icon) => [icon.id, icon]));
 
-test('三个开源图标库都在，数量合理', () => {
-  assert.deepEqual(libraries.map((library) => library.id), ['lucide', 'tabler', 'phosphor']);
+test('五个开源图标库都在，数量合理', () => {
+  assert.deepEqual(libraries.map((library) => library.id), ['lucide', 'tabler', 'phosphor', 'heroicons', 'bootstrap']);
+  assert.ok(icons.filter((icon) => icon.source === 'heroicons').length > 600);
+  assert.ok(icons.filter((icon) => icon.source === 'bootstrap').length > 2000);
   assert.ok(icons.filter((icon) => icon.source === 'phosphor').length > 8000);
   assert.ok(icons.filter((icon) => icon.source === 'lucide').length > 1500);
   assert.ok(icons.filter((icon) => icon.source === 'tabler').length > 5000);
@@ -18,7 +20,7 @@ test('三个开源图标库都在，数量合理', () => {
 test('每个图标的记录字段齐全，id 不重复', () => {
   assert.equal(byId.size, icons.length);
   for (const icon of icons) {
-    assert.match(icon.id, /^(lucide|tabler|phosphor|custom):.+/);
+    assert.match(icon.id, /^(lucide|tabler|phosphor|heroicons|bootstrap|custom):.+/);
     assert.ok(icon.name, `${icon.id} 没有名称`);
     assert.ok(Array.isArray(icon.tags) && Array.isArray(icon.categories), `${icon.id} 的标签或分类不是数组`);
     assert.ok(icon.license, `${icon.id} 没有许可证`);
@@ -52,6 +54,22 @@ test('Phosphor 的六种粗细都有，中文词不受粗细后缀干扰', () =>
   // light 在词表里是「灯光」，不能让所有细体图标都被「灯光」搜到
   assert.ok(!byId.get('phosphor:heart-light').nameZh.includes('灯光'));
   assert.equal(byId.get('phosphor:heart-fill').style, 'fill');
+});
+
+test('Heroicons 和 Bootstrap 的实心版本挂在线性版本下面', () => {
+  for (const [id, base] of [['heroicons:home-solid', 'heroicons:home'], ['bootstrap:heart-fill', 'bootstrap:heart']]) {
+    const icon = byId.get(id);
+    assert.ok(icon, `缺少 ${id}`);
+    assert.equal(icon.sketchAs, base);
+    assert.equal(icon.style, 'fill');
+    assert.equal(icon.license, 'MIT');
+    assert.ok(icon.nameZh.includes('实心'));
+    assert.equal(byId.get(base).style, 'stroke');
+    assert.ok(!/class=|aria-hidden|data-slot/.test(icon.svg));
+  }
+  assert.ok(byId.get('heroicons:home').nameZh.includes('主页') || byId.get('heroicons:home').nameZh.includes('首页'));
+  // 只有实心、没有对应线性版本的图标照常单独出现
+  assert.equal(byId.get('bootstrap:person-lines-fill').sketchAs, undefined);
 });
 
 test('开源图标都有中文标签', () => {

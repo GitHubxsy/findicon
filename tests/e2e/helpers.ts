@@ -13,7 +13,8 @@ export async function openApp(page: Page, path = './') {
 /** 等所有图标库都加载完（数据分批到达，后面的库会晚一点） */
 export async function waitForAll(page: Page) {
   await expect(page.locator('#status')).not.toContainText('加载中');
-  await expect(page.locator('#sketch-status')).toContainText(/已为 1\d{4} 个图标/);
+  const chunks = await page.locator('meta[name=findicon-data]').getAttribute('data-chunks');
+  await expect(page.locator('#sketch-status')).toHaveAttribute('data-chunks', String(chunks!.split(',').length));
 }
 
 export async function waitForSketch(page: Page) {

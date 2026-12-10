@@ -11,7 +11,7 @@ const DATA = join(dirname(fileURLToPath(import.meta.url)), '../../public/data');
 export const readData = (file) => readFileSync(join(DATA, file));
 
 /** 数据分成的几批，顺序和页面加载的顺序一致 */
-export const CHUNKS = ['core', 'phosphor'];
+export const CHUNKS = ['core', 'phosphor', 'extra'];
 
 export function loadSketchIndex(mode = 'fit') {
   const index = new IconIndex();

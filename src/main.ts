@@ -80,16 +80,17 @@ let openWhenLoaded = -1;
 /** 还没到的数据批数 */
 let pendingChunks = DATA_CHUNKS.length;
 const indexById = new Map<string, number>();
-/** 同一个图标的各种粗细（Phosphor）：代表图标的 id → 这一组的序号 */
+/** 同一个图标的各种样式（Phosphor 的粗细，Heroicons、Bootstrap 的实心版）：代表图标的 id → 这一组的序号 */
 const variants = new Map<string, number[]>();
 const groupOf = (icon: IconRecord) => icon.sketchAs ?? icon.id;
-/** 粗细的显示顺序和叫法，按图标名的后缀区分 */
+/** 样式的显示顺序和叫法，按图标名的后缀区分 */
 const WEIGHTS: [suffix: string, label: string][] = [
   ['-thin', '极细'],
   ['-light', '细'],
   ['', '常规'],
   ['-bold', '粗'],
   ['-fill', '填充'],
+  ['-solid', '实心'],
   ['-duotone', '双色'],
 ];
 /** 手绘搜索时：手绘索引里的图标 → 结果里实际显示的图标（搜「粗体」再画，出来的是粗体那个） */
@@ -101,9 +102,11 @@ const sketch = new SketchSearch(DATA_URL, DATA_VERSION, DATA_CHUNKS, {
     sketchReady = true;
     sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
     sketchStatus.dataset.ms = ms.toFixed(0);
+    sketchStatus.dataset.chunks = '1';
   },
   // 后面几批的手绘索引到了：正在画的话，把新到的图标也算进来
   onExtended(indexed) {
+    sketchStatus.dataset.chunks = String(Number(sketchStatus.dataset.chunks) + 1);
     sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
     if (isSketching()) update();
   },
@@ -398,7 +401,7 @@ function openDetail(icon: IconRecord) {
   if (!detail.open) detail.showModal();
 }
 
-/** 有多种粗细的图标：列出来供切换 */
+/** 有多种样式的图标：列出来供切换 */
 function renderWeights(icon: IconRecord) {
   const group = variants.get(groupOf(icon)) ?? [];
   const base = groupOf(icon).split(':')[1];
@@ -568,10 +571,10 @@ function addIcons(added: IconRecord[], libraries: Library[]) {
   const first = icons.length === 0;
   for (const icon of added) {
     indexById.set(icon.id, icons.length);
-    if (icon.source === 'phosphor') {
-      const group = variants.get(groupOf(icon));
+    if (icon.sketchAs) {
+      const group = variants.get(icon.sketchAs);
       if (group) group.push(icons.length);
-      else variants.set(groupOf(icon), [icons.length]);
+      else variants.set(icon.sketchAs, [indexById.get(icon.sketchAs)!, icons.length]);
     }
     icons.push(icon);
     haystacks.push([icon.name, icon.id, ...(icon.nameZh ?? []), ...icon.tags, ...icon.categories].join('\n').toLowerCase());

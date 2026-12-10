@@ -1,5 +1,5 @@
 // 生成统一的图标索引 public/data/icons.json，以及手绘索引 public/data/sketch-*.bin。
-// 来源：lucide-static、@tabler/icons、@phosphor-icons/core（官方图标数据）+ icons/custom/（自有图标）。
+// 来源：lucide-static、@tabler/icons、@phosphor-icons/core、heroicons、bootstrap-icons（官方图标数据）+ icons/custom/（自有图标）。
 // 运行方式：pnpm index；pnpm dev / pnpm build 启动时也会自动执行。
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,6 +12,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LUCIDE_DIR = join(ROOT, 'node_modules/lucide-static');
 const TABLER_DIR = join(ROOT, 'node_modules/@tabler/icons');
 const PHOSPHOR_DIR = join(ROOT, 'node_modules/@phosphor-icons/core');
+const HEROICONS_DIR = join(ROOT, 'node_modules/heroicons');
+const BOOTSTRAP_DIR = join(ROOT, 'node_modules/bootstrap-icons');
 export const CUSTOM_DIR = join(ROOT, 'icons/custom');
 const OUTPUT_DIR = join(ROOT, 'public/data');
 const CACHE_DIR = join(ROOT, 'node_modules/.cache/findicon');
@@ -194,6 +196,51 @@ async function readPhosphor() {
   return { id: 'phosphor', name: 'Phosphor Icons', url: 'https://phosphoricons.com', version, license, icons };
 }
 
+const svgNames = (dir) =>
+  readdirSync(dir)
+    .filter((file) => file.endsWith('.svg'))
+    .map((file) => file.slice(0, -4))
+    .sort();
+
+/** 同一个图标的实心版本：列表里不单独显示，点开后切换；手绘时借用线性那个的形状 */
+const filledVariant = (base) => ({ sketch: null, sketchAs: base, zhName: base, zhExtra: ['实心', '填充'] });
+
+// Heroicons 官方包里没有标签和分类，只有名字。只收 24px 的线性和实心两套（20px、16px 是同一批图标的小尺寸版）
+function readHeroicons() {
+  const { version } = readJson(join(HEROICONS_DIR, 'package.json'));
+  const license = readFileSync(join(HEROICONS_DIR, 'LICENSE'), 'utf8');
+  const read = (variant, name) =>
+    compact(readFileSync(join(HEROICONS_DIR, '24', variant, `${name}.svg`), 'utf8').replace(/ (aria-hidden|data-slot)="[^"]*"/g, ''));
+
+  const icons = svgNames(join(HEROICONS_DIR, '24/outline')).flatMap((name) => {
+    const svg = read('outline', name);
+    const outline = { name, tags: [], categories: [], svg, license: 'MIT', style: 'stroke', sketch: { svg } };
+    if (!existsSync(join(HEROICONS_DIR, '24/solid', `${name}.svg`))) return [outline];
+    return [outline, { ...outline, name: `${name}-solid`, svg: read('solid', name), style: 'fill', ...filledVariant(name) }];
+  });
+  return { id: 'heroicons', name: 'Heroicons', url: 'https://heroicons.com', version, license, icons };
+}
+
+// Bootstrap Icons 官方包里同样只有名字；x-fill 是 x 的实心版本
+function readBootstrap() {
+  const { version } = readJson(join(BOOTSTRAP_DIR, 'package.json'));
+  const license = readFileSync(join(BOOTSTRAP_DIR, 'LICENSE'), 'utf8');
+  const names = svgNames(join(BOOTSTRAP_DIR, 'icons'));
+  const known = new Set(names);
+
+  const icons = names
+    .filter((name) => !(name.endsWith('-fill') && known.has(name.slice(0, -5))))
+    .flatMap((name) => {
+      const read = (file) => compact(dropClass(readFileSync(join(BOOTSTRAP_DIR, 'icons', `${file}.svg`), 'utf8')));
+      const svg = read(name);
+      const filled = name.endsWith('-fill');
+      const icon = { name, tags: [], categories: [], svg, license: 'MIT', style: filled ? 'fill' : 'stroke', sketch: { svg } };
+      if (!known.has(`${name}-fill`)) return [icon];
+      return [icon, { ...icon, name: `${name}-fill`, svg: read(`${name}-fill`), style: 'fill', ...filledVariant(name) }];
+    });
+  return { id: 'bootstrap', name: 'Bootstrap Icons', url: 'https://icons.getbootstrap.com', version, license, icons };
+}
+
 function sanitize(svg) {
   return compact(
     svg
@@ -299,6 +346,7 @@ export async function buildIndex() {
   const chunks = [
     { id: 'core', custom, libraries: [readLucide(), readTabler()] },
     { id: 'phosphor', custom: [], libraries: [await readPhosphor()] },
+    { id: 'extra', custom: [], libraries: [readHeroicons(), readBootstrap()] },
   ];
   const libraries = chunks.flatMap((chunk) => chunk.libraries);
   const dictionary = readJson(join(ROOT, 'data/icon-zh.json'));

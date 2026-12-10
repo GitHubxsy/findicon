@@ -40,7 +40,7 @@ test('来源筛选可以和关键词同时生效', async ({ page }) => {
   await page.fill('#query', 'heart');
 
   await waitForAll(page);
-  for (const [source, label] of [['lucide', 'Lucide'], ['tabler', 'Tabler'], ['phosphor', 'Phosphor']]) {
+  for (const [source, label] of [['lucide', 'Lucide'], ['tabler', 'Tabler'], ['phosphor', 'Phosphor'], ['heroicons', 'Heroicons'], ['bootstrap', 'Bootstrap']]) {
     await page.click(`[data-source=${source}]`);
     const shown = await origins(page);
     expect(shown.length).toBeGreaterThan(0);
