@@ -635,9 +635,21 @@ button {
   outline-offset: 2px;
 }
 
-.swatches.recent:not(:empty) {
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
+.hex {
+  width: 92px;
+  height: 28px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.hex[aria-invalid='true'] {
+  border-color: #ef4444;
 }
 
 .colors .muted {
