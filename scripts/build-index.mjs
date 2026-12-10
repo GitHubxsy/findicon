@@ -1,9 +1,11 @@
 // 生成统一的图标索引 public/data/icons.json，以及手绘索引 public/data/sketch-*.bin。
 // 来源：lucide-static、@tabler/icons（官方图标数据）+ icons/custom/（自有图标）。
 // 运行方式：pnpm index；pnpm dev / pnpm build 启动时也会自动执行。
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { cellHtml } from '../src/cell.ts';
 import { buildSketchIndex } from './build-sketch.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -12,6 +14,8 @@ const TABLER_DIR = join(ROOT, 'node_modules/@tabler/icons');
 export const CUSTOM_DIR = join(ROOT, 'icons/custom');
 const OUTPUT_DIR = join(ROOT, 'public/data');
 const CACHE_DIR = join(ROOT, 'node_modules/.cache/findicon');
+/** 直接写进 index.html 的首屏图标个数 */
+const FIRST_SCREEN = 96;
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const compact = (svg) =>
@@ -278,11 +282,26 @@ export async function buildIndex() {
     CACHE_DIR,
   );
 
+  // 数据文件的版本号：页面按它请求数据，保证图标索引和手绘索引总是同一批，也方便长期缓存
+  const hash = createHash('sha256');
+  for (const file of ['icons.json', 'sketch-fit.bin', 'sketch-framed.bin']) hash.update(readFileSync(join(OUTPUT_DIR, file)));
+  const version = hash.digest('hex').slice(0, 12);
+
+  // 首屏：和页面加载完数据后显示的前几个图标完全一样
+  const all = [
+    ...custom,
+    ...libraries.flatMap((library) => library.icons.map((icon) => ({ ...icon, source: library.id }))),
+  ];
+  const counts = { all: all.length, custom: custom.length };
+  for (const library of libraries) counts[library.id] = library.icons.length;
+  const firstScreen = all.slice(0, FIRST_SCREEN).map((icon, index) => cellHtml(icon, index)).join('');
+
   console.log(
     `[findicon] 图标索引已生成：${libraries.map((library) => `${library.name} ${library.icons.length} 个`).join('，')}，` +
       `自有 ${custom.length} 个（其中示例 ${custom.filter((icon) => icon.sample).length} 个）；` +
       `手绘索引 ${indexed} 个，用时 ${((Date.now() - started) / 1000).toFixed(1)} 秒`,
   );
+  return { version, counts, firstScreen };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await buildIndex();

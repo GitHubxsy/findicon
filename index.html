@@ -7,7 +7,8 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <!-- 图标数据和脚本同时开始下载，不用等脚本跑起来再请求 -->
-    <link rel="preload" href="./data/icons.json" as="fetch" crossorigin="anonymous" />
+    <meta name="findicon-data" content="__DATA_VERSION__" />
+    <link rel="preload" href="./data/icons.json?v=__DATA_VERSION__" as="fetch" crossorigin="anonymous" />
     <title>findicon · 搜图标，也可以画出来找</title>
   </head>
   <body>
@@ -21,16 +22,16 @@
 
     <div class="toolbar">
       <div class="filters" role="group" aria-label="按来源筛选">
-        <button type="button" data-source="all" aria-pressed="true">全部 <span data-count="all"></span></button>
-        <button type="button" data-source="lucide" aria-pressed="false">Lucide <span data-count="lucide"></span></button>
-        <button type="button" data-source="tabler" aria-pressed="false">Tabler <span data-count="tabler"></span></button>
-        <button type="button" data-source="custom" aria-pressed="false">自有图标 <span data-count="custom"></span></button>
+        <button type="button" data-source="all" aria-pressed="true">全部 <span data-count="all"><!--count:all--></span></button>
+        <button type="button" data-source="lucide" aria-pressed="false">Lucide <span data-count="lucide"><!--count:lucide--></span></button>
+        <button type="button" data-source="tabler" aria-pressed="false">Tabler <span data-count="tabler"><!--count:tabler--></span></button>
+        <button type="button" data-source="custom" aria-pressed="false">自有图标 <span data-count="custom"><!--count:custom--></span></button>
       </div>
       <div class="chips" role="group" aria-label="我的图标">
         <button type="button" class="chip" data-view="favorites" aria-pressed="false">★ 收藏 <span data-view-count="favorites">0</span></button>
         <button type="button" class="chip" data-view="recent" aria-pressed="false">最近使用 <span data-view-count="recent">0</span></button>
       </div>
-      <p id="status" class="status" role="status"></p>
+      <p id="status" class="status" role="status"><!--status--></p>
     </div>
 
     <main class="layout">
@@ -51,7 +52,7 @@
       </aside>
 
       <section class="results">
-        <div id="grid" class="grid"></div>
+        <div id="grid" class="grid"><!--first-screen--></div>
         <p id="empty" class="empty" hidden></p>
         <div id="more"></div>
       </section>

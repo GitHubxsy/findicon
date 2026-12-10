@@ -29,6 +29,12 @@ const QUANTUM = 25;
 /** 一个图标的距离场：到最近笔画 + 到最近的四种走向的笔画，共 5 张 */
 const FIELDS = 1 + HEADINGS;
 
+/** 粗网格：每格 CELL×CELL 像素，用来便宜地估计「草图 → 图标」距离的下界 */
+const CELL = 4;
+const CELLS_ACROSS = GRID / CELL;
+const CELLS = CELLS_ACROSS * CELLS_ACROSS;
+const cellOf = (pixel: number) => Math.floor(pixel / GRID / CELL) * CELLS_ACROSS + Math.floor((pixel % GRID) / CELL);
+
 /** 靠近中轴的像素权重略高 */
 const WEIGHT = Float32Array.from({ length: AREA }, (_, pixel) => 2 - Math.abs(((pixel % GRID) / (GRID - 1)) * 2 - 1));
 
@@ -88,6 +94,9 @@ interface Features {
   headingAt: Uint8Array;
   share: Float32Array;
   weightSum: number;
+  /** 有笔画的粗网格格子，以及每格里笔画的权重之和 */
+  cells: Uint8Array;
+  cellWeight: Float32Array;
   /**
    * 查表：table[走向组合 * AREA + 格子] = 权重 ×（到最近笔画的距离 + 到最近的同向笔画的距离）。
    * 图标的每个像素查一次就得到它对「图标 → 草图」距离的贡献。
@@ -125,17 +134,26 @@ function featuresOf(pixelSet: Iterable<number>): Features {
 
   const distance = distanceField(pixels);
   const directed = byHeading.map((list) => distanceField(list));
+  // 先填「到最近的同向笔画的距离」：多个走向的组合 = 去掉最低位的组合与最低位那个走向取较小值
   const table = new Float32Array((1 << HEADINGS) * AREA);
   for (let combo = 1; combo < 1 << HEADINGS; combo++) {
-    for (let pixel = 0; pixel < AREA; pixel++) {
-      let nearest = MAX_DISTANCE;
-      for (let direction = 0; direction < HEADINGS; direction++) {
-        if (combo & (1 << direction) && directed[direction][pixel] < nearest) nearest = directed[direction][pixel];
-      }
-      table[combo * AREA + pixel] = WEIGHT[pixel] * (distance[pixel] + nearest);
-    }
+    const lowest = combo & -combo;
+    const field = directed[31 - Math.clz32(lowest)];
+    const rest = (combo ^ lowest) * AREA;
+    const at = combo * AREA;
+    if (rest) for (let pixel = 0; pixel < AREA; pixel++) table[at + pixel] = Math.min(table[rest + pixel], field[pixel]);
+    else table.set(field, at);
   }
-  return { pixels, headingAt, share, weightSum, table };
+  for (let combo = 1; combo < 1 << HEADINGS; combo++) {
+    const at = combo * AREA;
+    for (let pixel = 0; pixel < AREA; pixel++) table[at + pixel] = WEIGHT[pixel] * (distance[pixel] + table[at + pixel]);
+  }
+  const weightByCell = new Float32Array(CELLS);
+  for (const pixel of pixels) weightByCell[cellOf(pixel)] += WEIGHT[pixel];
+  const cells = Uint8Array.from(Array.from(weightByCell.keys()).filter((cell) => weightByCell[cell] > 0));
+  const cellWeight = Float32Array.from(cells, (cell) => weightByCell[cell]);
+
+  return { pixels, headingAt, share, weightSum, cells, cellWeight, table };
 }
 
 function sketchFromPixels(pixels: Iterable<number>): Sketch | undefined {
@@ -161,6 +179,11 @@ class ShapeSet {
   headings: Uint8Array;
   share: Float32Array;
   weightSum: Float32Array;
+  /**
+   * 每个形状、每个粗网格格子里的点到最近笔画的距离的下界（已乘 QUANTUM）。
+   * 和距离场一起算出来；还没算的形状这里是 0，下界依然成立，只是松一些。
+   */
+  private coarse: Uint8Array;
   private fields: (Uint8Array | undefined)[];
 
   constructor(masks: Uint8Array, count: number) {
@@ -182,6 +205,7 @@ class ShapeSet {
     this.share = new Float32Array(count * HEADINGS);
     this.weightSum = new Float32Array(count);
     this.fields = new Array(count);
+    this.coarse = new Uint8Array(count * CELLS);
 
     const mask = new Uint8Array(AREA);
     for (let index = 0; index < count; index++) {
@@ -197,6 +221,7 @@ class ShapeSet {
       }
       findHeadings(mask, this.pixels, from, to, this.headings, this.share, index * HEADINGS);
       for (k = from; k < to; k++) mask[this.pixels[k]] = 0;
+
     }
   }
 
@@ -213,6 +238,18 @@ class ShapeSet {
       sum += table[headings[k] * AREA + pixels[k]];
     }
     return sum / this.weightSum[index];
+  }
+
+  /**
+   * 「草图 → 这个形状」平均距离的下界，不需要距离场。
+   * 依据：到同向笔画的距离不小于到任意笔画的距离，而后者不小于所在格子的最小值。
+   */
+  distanceFromAtLeast(index: number, sketch: Features) {
+    const { cells, cellWeight } = sketch;
+    const at = index * CELLS;
+    let sum = 0;
+    for (let k = 0; k < cells.length; k++) sum += cellWeight[k] * this.coarse[at + cells[k]];
+    return (sum * 2) / (sketch.weightSum * QUANTUM);
   }
 
   /** 草图的每个像素到这个形状的平均距离：需要这个形状的距离场 */
@@ -258,7 +295,29 @@ class ShapeSet {
       for (let pixel = 0; pixel < AREA; pixel++) fields[slot * AREA + pixel] = Math.round(field[pixel] * QUANTUM);
     });
     this.fields[index] = fields;
+
+    // 格子里距离场的最小值：格子里任何一点到笔画都不会比它更近
+    for (let cell = 0; cell < CELLS; cell++) {
+      const corner = Math.floor(cell / CELLS_ACROSS) * CELL * GRID + (cell % CELLS_ACROSS) * CELL;
+      let nearest = 255;
+      for (let dy = 0; dy < CELL; dy++) {
+        for (let dx = 0; dx < CELL; dx++) {
+          const value = fields[corner + dy * GRID + dx];
+          if (value < nearest) nearest = value;
+        }
+      }
+      this.coarse[index * CELLS + cell] = nearest;
+    }
     return fields;
+  }
+
+  /** 提前把距离场算好；返回是否还有没算的 */
+  warm(from: number, count: number) {
+    const to = Math.min(this.fields.length, from + count);
+    for (let index = from; index < to; index++) {
+      if (!this.fields[index] && this.size(index)) this.buildFields(index);
+    }
+    return to < this.fields.length;
   }
 }
 
@@ -280,12 +339,21 @@ export class IconIndex {
     return this.shapes.size(index) > 0;
   }
 
+  /**
+   * 空闲时分批把图标的距离场提前算好，这样第一笔也不用等。
+   * step 从 0 开始逐次加一，返回 false 表示全部算完。
+   */
+  warm(step: number, batch = 150) {
+    const more = this.shapes.warm(step * batch, batch);
+    return this.interiors.warm(step * batch, batch) || more;
+  }
+
   pixelsOf(index: number) {
     return this.shapes.pixels.subarray(this.shapes.start[index], this.shapes.start[index + 1]);
   }
 
-  /** 总分里便宜的那部分，也是总分的下界 */
-  lowerBound(index: number, sketch: Sketch) {
+  /** 总分里便宜的那部分：只用到图标的像素，不需要距离场 */
+  private cheapPart(index: number, sketch: Sketch) {
     const enclosed = this.data.enclosed[index];
     const regionDifference = Math.min(
       Math.abs(sketch.enclosed - enclosed),
@@ -300,9 +368,18 @@ export class IconIndex {
     );
   }
 
-  /** 总分 = 下界 + 草图 → 图标的距离 + 内部笔画的差异 */
-  score(index: number, sketch: Sketch, lowerBound = this.lowerBound(index, sketch)) {
-    return lowerBound + this.shapes.distanceFrom(index, sketch) + this.interiorDifference(index, sketch) * 0.4;
+  /** 更紧的下界：再加上「草图 → 图标」距离的粗略估计 */
+  lowerBound(index: number, sketch: Sketch) {
+    return this.cheapPart(index, sketch) + this.shapes.distanceFromAtLeast(index, sketch);
+  }
+
+  /** 总分 = 便宜的部分 + 草图 → 图标的距离 + 内部笔画的差异 */
+  score(index: number, sketch: Sketch) {
+    return (
+      this.cheapPart(index, sketch) +
+      this.shapes.distanceFrom(index, sketch) +
+      this.interiorDifference(index, sketch) * 0.4
+    );
   }
 
   private interiorDifference(index: number, sketch: Sketch) {
@@ -318,6 +395,9 @@ export class IconIndex {
     return 0;
   }
 }
+
+/** 分数相同时按图标顺序排，保证每次结果一致 */
+const byScore = (a: SketchMatch, b: SketchMatch) => a.score - b.score || a.index - b.index;
 
 interface Variant {
   sketch: Sketch;
@@ -363,18 +443,38 @@ function rank(
     best[c] = lowest;
   }
 
-  const order = Int32Array.from(candidates, (_, c) => c).sort((a, b) => best[a] - best[b]);
+  // 按下界从小到大取候选。通常只取前面一小部分就停了，所以用堆而不是整个排序
+  const heap = Int32Array.from(candidates, (_, c) => c);
+  let heapSize = heap.length;
+  const sink = (at: number) => {
+    const item = heap[at];
+    const key = best[item];
+    for (;;) {
+      let child = at * 2 + 1;
+      if (child >= heapSize) break;
+      if (child + 1 < heapSize && best[heap[child + 1]] < best[heap[child]]) child++;
+      if (best[heap[child]] >= key) break;
+      heap[at] = heap[child];
+      at = child;
+    }
+    heap[at] = item;
+  };
+  for (let at = (heapSize >> 1) - 1; at >= 0; at--) sink(at);
+
   const top: SketchMatch[] = [];
   // 当前第 limit 名的分数；下界超过它的候选不可能进榜
   let cutoff = Infinity;
 
-  for (const c of order) {
+  while (heapSize > 0) {
+    const c = heap[0];
+    heap[0] = heap[--heapSize];
+    if (heapSize > 0) sink(0);
     if (best[c] >= cutoff) break;
     let score = Infinity;
     for (let v = 0; v < variants.length; v++) {
       const bound = bounds[c * variants.length + v];
       if (bound >= score || bound >= cutoff) continue;
-      const full = index.score(candidates[c], variants[v].sketch, bound - variants[v].penalty) + variants[v].penalty;
+      const full = index.score(candidates[c], variants[v].sketch) + variants[v].penalty;
       if (full < score) score = full;
     }
     stats.scored++;
@@ -382,7 +482,7 @@ function rank(
 
     // 插入到有序的榜单里
     let at = top.length;
-    while (at > 0 && top[at - 1].score > score) at--;
+    while (at > 0 && byScore(top[at - 1], { index: candidates[c], score }) > 0) at--;
     top.splice(at, 0, { index: candidates[c], score });
     if (top.length > limit) top.pop();
     if (top.length === limit) cutoff = top[limit - 1].score;
@@ -437,14 +537,11 @@ export function searchBySketch(
     for (const candidate of shortlist) {
       const bound = index.lowerBound(candidate.index, variant.sketch) + variant.penalty;
       if (bound < candidate.score) {
-        candidate.score = Math.min(
-          candidate.score,
-          index.score(candidate.index, variant.sketch, bound - variant.penalty) + variant.penalty,
-        );
+        candidate.score = Math.min(candidate.score, index.score(candidate.index, variant.sketch) + variant.penalty);
       }
     }
   }
-  return shortlist.sort((a, b) => a.score - b.score).slice(0, RESULT_LIMIT);
+  return shortlist.sort(byScore).slice(0, RESULT_LIMIT);
 }
 
 /** 转 90°/180°/270° 和左右、上下翻转：朝向不同的同类图标（各个方向的箭头）也算相似 */

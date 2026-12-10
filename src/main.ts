@@ -1,4 +1,5 @@
 import './style.css';
+import { cellHtml, escapeHtml, sourceLabel } from './cell.ts';
 import { loadIcons } from './data.ts';
 import { DrawPad, FRAME } from './draw-pad.ts';
 import { renderPng } from './export-png.ts';
@@ -20,11 +21,9 @@ const STYLE_LABEL = { stroke: '线性（描边）', fill: '填充' };
 const PALETTE: (string | null)[] = [null, '#18181b', '#71717a', '#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#4f46e5', '#a855f7', '#ffffff'];
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-const SOURCE_LABEL = { lucide: 'Lucide', tabler: 'Tabler', custom: '自有图标' };
-const sourceLabel = (icon: IconRecord) =>
-  icon.sample ? '自有图标（示例）' : SOURCE_LABEL[icon.source];
+/** 数据文件的版本号，构建时写在 HTML 里 */
+const DATA_VERSION = document.querySelector<HTMLMetaElement>('meta[name="findicon-data"]')?.content ?? '';
+const DATA_URL = new URL(`${import.meta.env.BASE_URL}data/`, location.href).href;
 
 const grid = $('#grid');
 const more = $('#more');
@@ -74,9 +73,10 @@ let selected: IconRecord | null = null;
 let color: string | null = null;
 let sketchReady = false;
 let toastTimer = 0;
+let openWhenLoaded = -1;
 
 // 手绘索引是独立的文件，不依赖图标数据：页面一打开就让 Worker 去下载
-const sketch = new SketchSearch(new URL(`${import.meta.env.BASE_URL}data/`, location.href).href, {
+const sketch = new SketchSearch(DATA_URL, DATA_VERSION, {
   onReady(indexed, ms) {
     sketchReady = true;
     sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
@@ -180,17 +180,9 @@ function show(indices: number[], message: string) {
 }
 
 function renderMore() {
-  const html = visible.slice(rendered, rendered + BATCH).map((index) => {
-    const icon = icons[index];
-    const score = scores.get(index);
-    const title = `${icon.name} · 来源：${sourceLabel(icon)}${score === undefined ? '' : ` · 差异分 ${score.toFixed(2)}`}`;
-    const badge = icon.source === 'custom' ? `<span class="badge">${icon.sample ? '示例' : '自有'}</span>` : '';
-    return (
-      `<button class="cell${favorites.has(icon.id) ? ' fav' : ''}" type="button" data-index="${index}" title="${escapeHtml(title)}">` +
-      `<span class="glyph">${icon.svg}</span><span class="name">${escapeHtml(icon.name)}</span>${badge}` +
-      `<span class="origin">${sourceLabel(icon)}</span><span class="fav-mark" aria-hidden="true">★</span></button>`
-    );
-  });
+  const html = visible
+    .slice(rendered, rendered + BATCH)
+    .map((index) => cellHtml(icons[index], index, { favorite: favorites.has(icons[index].id), score: scores.get(index) }));
   grid.insertAdjacentHTML('beforeend', html.join(''));
   rendered = Math.min(visible.length, rendered + BATCH);
 
@@ -441,7 +433,11 @@ function bindEvents() {
 
   grid.addEventListener('click', (event) => {
     const cell = (event.target as Element).closest<HTMLElement>('.cell');
-    if (cell) openDetail(icons[Number(cell.dataset.index)]);
+    if (!cell) return;
+    const index = Number(cell.dataset.index);
+    // 首屏的图标在数据下载完之前就能点：先记下，数据到了再打开
+    if (icons.length) openDetail(icons[index]);
+    else openWhenLoaded = index;
   });
 
   $('#swatches').innerHTML = PALETTE.map((value) => {
@@ -491,9 +487,8 @@ function bindEvents() {
 
 async function start() {
   bindEvents();
-  status.textContent = '正在加载图标…';
 
-  const index = await loadIcons(`${import.meta.env.BASE_URL}data/icons.json`);
+  const index = await loadIcons(`${DATA_URL}icons.json?v=${DATA_VERSION}`);
   icons = index.icons;
   haystacks = icons.map((icon) =>
     [icon.name, icon.id, ...(icon.nameZh ?? []), ...icon.tags, ...icon.categories].join('\n').toLowerCase(),
@@ -514,8 +509,17 @@ async function start() {
     )
     .join('');
 
-  // 加载期间如果已经画了，这里会补上手绘搜索
+  // 加载期间如果已经输入了关键词或画了草图，这里一并生效
   update();
+  if (openWhenLoaded >= 0 && icons[openWhenLoaded]) openDetail(icons[openWhenLoaded]);
+
+  // 离线缓存只在正式构建里启用，开发时不缓存
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data?.type === 'updated') showToast('已有新版本，刷新页面即可更新');
+    });
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+  }
 }
 
 start().catch((error) => {

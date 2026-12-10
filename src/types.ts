@@ -24,7 +24,7 @@ export interface SketchMatch {
 }
 
 export type WorkerRequest =
-  | { type: 'init'; base: string }
+  | { type: 'init'; base: string; version: string }
   | {
       type: 'search';
       requestId: number;
