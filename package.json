@@ -12,7 +12,8 @@
     "test": "pnpm build && pnpm test:unit && pnpm test:e2e",
     "test:unit": "node scripts/build-index.mjs && node --test \"tests/unit/*.test.mjs\"",
     "test:e2e": "playwright test",
-    "demo": "node scripts/record-demo.mjs"
+    "demo": "node scripts/record-demo.mjs",
+    "bench:sketch": "node scripts/bench-sketch.mjs"
   },
   "dependencies": {
     "@phosphor-icons/core": "2.1.1",

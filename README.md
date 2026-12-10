@@ -70,6 +70,7 @@ pnpm dev
 | `pnpm dev` | 本地开发 |
 | `pnpm build` | 构建到 `dist/`（纯静态文件，可直接部署） |
 | `pnpm index` | 手动重新生成图标索引和手绘索引 |
+| `pnpm bench:sketch` | 手绘识别基准：42 种常见图标的画法（每种另有 8 份潦草版本），看想找的图标排第几 |
 | `pnpm demo` | 重新录制上面的演示动图（需要先 `pnpm build`，本机要有 ffmpeg 和 Chrome） |
 | `pnpm fetch:lucide-meta` | 升级 `lucide-static` 后，重新拉取 Lucide 的分类数据 |
 

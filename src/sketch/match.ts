@@ -13,7 +13,23 @@ import { MASK_BYTES, type DecodedShapes } from './format.ts';
 import { plotInterior } from './pack.ts';
 
 const RESULT_LIMIT = 60;
-const SHORTLIST_SIZE = 144;
+/** 总分里各项的权重。基准测试（scripts/bench-sketch.mjs）会改这里的值来比较效果 */
+export const TUNE = {
+  /** 图标 → 草图的距离：惩罚草图里没画出来的细节 */
+  toIcon: 1.2,
+  /** 草图 → 图标的距离：惩罚图标里没有的笔画 */
+  fromIcon: 1,
+  heading: 5,
+  // 封闭区域数和内部笔画对「线没接上、位置画偏」很敏感，权重放低：
+  // 基准测试里从 0.6 / 0.4 降到 0.1 / 0.1 后，潦草画法进前 5 名的比例从 74% 升到 85%
+  region: 0.1,
+  looseInk: 4,
+  interior: 0.1,
+  scalePenalty: 1.5,
+  rotationPenalty: 0.035,
+  /** 先按原样的草图取这么多候选，再对它们试旋转、拉伸的变体 */
+  shortlist: 144,
+};
 const ROTATIONS = [0, -12, 12];
 const VERTICAL_SCALES = [1, 0.82, 1.22, 1.5];
 /** 四个方向：横、右下斜、竖、左下斜 */
@@ -361,24 +377,24 @@ class IndexPart {
     );
     return (
       // 图标 → 草图的距离权重更高，惩罚草图里没画出来的细节
-      this.shapes.distanceTo(index, sketch) * 1.2 +
-      this.shapes.headingDifference(index, sketch) * 5 +
-      regionDifference * 0.6 +
-      Math.abs(sketch.looseInk - this.data.looseInk[index]) * 4
+      this.shapes.distanceTo(index, sketch) * TUNE.toIcon +
+      this.shapes.headingDifference(index, sketch) * TUNE.heading +
+      regionDifference * TUNE.region +
+      Math.abs(sketch.looseInk - this.data.looseInk[index]) * TUNE.looseInk
     );
   }
 
   /** 更紧的下界：再加上「草图 → 图标」距离的粗略估计 */
   lowerBound(index: number, sketch: Sketch) {
-    return this.cheapPart(index, sketch) + this.shapes.distanceFromAtLeast(index, sketch);
+    return this.cheapPart(index, sketch) + this.shapes.distanceFromAtLeast(index, sketch) * TUNE.fromIcon;
   }
 
   /** 总分 = 便宜的部分 + 草图 → 图标的距离 + 内部笔画的差异 */
   score(index: number, sketch: Sketch) {
     return (
       this.cheapPart(index, sketch) +
-      this.shapes.distanceFrom(index, sketch) +
-      this.interiorDifference(index, sketch) * 0.4
+      this.shapes.distanceFrom(index, sketch) * TUNE.fromIcon +
+      this.interiorDifference(index, sketch) * TUNE.interior
     );
   }
 
@@ -565,7 +581,7 @@ export function sketchVariants(strokes: Point[][], fit: boolean, frame: number) 
       );
       const sketch = buildSketch(transformed, fit, frame);
       if (sketch) {
-        variants.push({ sketch, penalty: Math.abs(Math.log(scale)) * 1.5 + Math.abs(rotation) * 0.035 });
+        variants.push({ sketch, penalty: Math.abs(Math.log(scale)) * TUNE.scalePenalty + Math.abs(rotation) * TUNE.rotationPenalty });
       }
     }
   }
@@ -584,7 +600,7 @@ export function searchBySketch(
   if (!sketch || sketch.pixels.length < 2) return [];
 
   // 只对较像的候选再试变体
-  const shortlist = rank(index, [{ sketch, penalty: 0 }], allowed, -1, SHORTLIST_SIZE, stats);
+  const shortlist = rank(index, [{ sketch, penalty: 0 }], allowed, -1, TUNE.shortlist, stats);
   for (const variant of sketchVariants(strokes, fit, frame)) {
     for (const candidate of shortlist) {
       const bound = index.lowerBound(candidate.index, variant.sketch) + variant.penalty;
