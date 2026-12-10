@@ -1,4 +1,4 @@
-export type IconSource = 'lucide' | 'tabler' | 'custom';
+export type IconSource = 'lucide' | 'tabler' | 'phosphor' | 'custom';
 export type IconStyle = 'stroke' | 'fill';
 export type Point = [number, number];
 
@@ -16,6 +16,8 @@ export interface IconRecord {
   sample?: boolean;
   /** 仅开源图标库：由图标名译出的中文词（官方只有英文名） */
   nameZh?: string[];
+  /** 自己不在手绘索引里、借用另一个图标形状时，那个图标的 id（比如同一图标的其他粗细） */
+  sketchAs?: string;
 }
 
 export interface SketchMatch {
@@ -24,7 +26,7 @@ export interface SketchMatch {
 }
 
 export type WorkerRequest =
-  | { type: 'init'; base: string; version: string }
+  | { type: 'init'; base: string; version: string; chunks: string[] }
   | {
       type: 'search';
       requestId: number;
@@ -45,6 +47,8 @@ export interface SearchTiming {
 
 export type WorkerResponse =
   | { type: 'ready'; indexed: number; ms: number }
+  /** 后面几批的手绘索引到了 */
+  | { type: 'extended'; indexed: number }
   | { type: 'error'; message: string }
   | { type: 'result'; requestId: number; matches: SketchMatch[]; timing: SearchTiming }
   | { type: 'similar'; requestId: number; matches: SketchMatch[]; timing: SearchTiming };

@@ -10,17 +10,31 @@ const DATA = join(dirname(fileURLToPath(import.meta.url)), '../../public/data');
 
 export const readData = (file) => readFileSync(join(DATA, file));
 
+/** 数据分成的几批，顺序和页面加载的顺序一致 */
+export const CHUNKS = ['core', 'phosphor'];
+
 export function loadSketchIndex(mode = 'fit') {
-  const bytes = readData(`sketch-${mode}.bin`);
-  return new IconIndex(decodeShapes(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)));
+  const index = new IconIndex();
+  for (const chunk of CHUNKS) {
+    const bytes = readData(`sketch-${mode}-${chunk}.bin`);
+    index.add(decodeShapes(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)));
+  }
+  return index;
 }
 
 /** 用和页面相同的代码展开图标记录 */
 export async function loadRecords() {
   const original = globalThis.fetch;
-  globalThis.fetch = async () => new Response(readData('icons.json'));
+  globalThis.fetch = async (file) => new Response(readData(file));
   try {
-    return await loadIcons('icons.json');
+    const icons = [];
+    const libraries = [];
+    for (const chunk of CHUNKS) {
+      const loaded = await loadIcons(`icons-${chunk}.json`);
+      icons.push(...loaded.icons);
+      libraries.push(...loaded.libraries);
+    }
+    return { icons, libraries };
   } finally {
     globalThis.fetch = original;
   }

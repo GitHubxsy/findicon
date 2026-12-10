@@ -10,22 +10,48 @@ const scope = self as unknown as {
 
 let base = '';
 let version = '';
-/** 两套索引：按外框归一化（自动适配）/ 保留在画框里的位置。后者用到时才下载 */
-const indexes: { fit?: Promise<IconIndex>; framed?: Promise<IconIndex> } = {};
+let chunks: string[] = [];
 
-function load(fit: boolean) {
-  const key = fit ? 'fit' : 'framed';
-  return (indexes[key] ??= fetch(`${base}sketch-${key}.bin?v=${version}`)
-    .then((response) => {
-      if (!response.ok) throw new Error(`手绘索引加载失败（${response.status}）`);
-      return response.arrayBuffer();
-    })
-    .then((buffer) => new IconIndex(decodeShapes(buffer))));
+/** 自动适配用的索引：第一批到了就能用，其余几批在后台接上 */
+const fit = new IconIndex();
+/** 保留位置（关闭自动适配）用的索引：用到时才下载 */
+let framed: Promise<IconIndex> | undefined;
+
+async function fetchShapes(mode: 'fit' | 'framed', chunk: string) {
+  const response = await fetch(`${base}sketch-${mode}-${chunk}.bin?v=${version}`);
+  if (!response.ok) throw new Error(`手绘索引加载失败（${response.status}）`);
+  return decodeShapes(await response.arrayBuffer());
 }
 
+function loadFramed() {
+  return (framed ??= (async () => {
+    const index = new IconIndex();
+    // 同时下载，按顺序接上
+    for (const shapes of await Promise.all(chunks.map((chunk) => fetchShapes('framed', chunk)))) index.add(shapes);
+    return index;
+  })());
+}
+
+const countIndexed = () => {
+  let indexed = 0;
+  for (let icon = 0; icon < fit.count; icon++) if (fit.has(icon)) indexed++;
+  return indexed;
+};
+
 /** 每次只算一小批就让出线程，搜索请求随时可以插进来 */
-function warmUp(index: IconIndex, step = 0) {
-  if (index.warm(step)) setTimeout(() => warmUp(index, step + 1), 0);
+let warming = false;
+function warmUp(step = 0) {
+  warming = fit.warm(step);
+  if (warming) setTimeout(() => warmUp(step + 1), 0);
+}
+
+/** 后面几批的索引：一批批下载、接上，并通知页面 */
+async function loadRest() {
+  for (const chunk of chunks.slice(1)) {
+    fit.add(await fetchShapes('fit', chunk));
+    scope.postMessage({ type: 'extended', indexed: countIndexed() });
+    if (!warming) warmUp();
+  }
 }
 
 async function handle(data: WorkerRequest) {
@@ -34,18 +60,20 @@ async function handle(data: WorkerRequest) {
   const timing = () => ({ ms: performance.now() - started, ...stats });
 
   if (data.type === 'init') {
-    base = data.base;
-    version = data.version;
-    const index = await load(true);
-    let indexed = 0;
-    for (let icon = 0; icon < index.count; icon++) if (index.has(icon)) indexed++;
-    scope.postMessage({ type: 'ready', indexed, ms: performance.now() - started });
-    warmUp(index);
+    ({ base, version, chunks } = data);
+    fit.add(await fetchShapes('fit', chunks[0]));
+    scope.postMessage({ type: 'ready', indexed: countIndexed(), ms: performance.now() - started });
+    warmUp();
+    // 不等它：其余几批在后台加载，期间照常响应搜索
+    loadRest().catch((error) => {
+      scope.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) });
+    });
   } else if (data.type === 'similar') {
-    const matches = findSimilar(await load(true), data.index, data.limit, stats);
+    const matches = findSimilar(fit, data.index, data.limit, stats);
     scope.postMessage({ type: 'similar', requestId: data.requestId, matches, timing: timing() });
   } else {
-    const matches = searchBySketch(await load(data.fit), data.strokes, data.fit, data.frame, data.allowed, stats);
+    const index = data.fit ? fit : await loadFramed();
+    const matches = searchBySketch(index, data.strokes, data.fit, data.frame, data.allowed, stats);
     scope.postMessage({ type: 'result', requestId: data.requestId, matches, timing: timing() });
   }
 }

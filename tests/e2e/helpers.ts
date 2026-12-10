@@ -10,6 +10,12 @@ export async function openApp(page: Page, path = './') {
   await expect.poll(() => page.locator('.cell').count()).toBeGreaterThan(100);
 }
 
+/** 等所有图标库都加载完（数据分批到达，后面的库会晚一点） */
+export async function waitForAll(page: Page) {
+  await expect(page.locator('#status')).not.toContainText('加载中');
+  await expect(page.locator('#sketch-status')).toContainText(/已为 1\d{4} 个图标/);
+}
+
 export async function waitForSketch(page: Page) {
   await expect(page.locator('#sketch-status')).toContainText('边画边出结果');
 }

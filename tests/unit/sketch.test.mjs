@@ -98,6 +98,13 @@ test('相似图标：右箭头能找到其他方向的箭头，且不包含自�
   }
 });
 
+test('画爱心也能找到 Phosphor 的图标，每个图标只出现常规那一种粗细', () => {
+  const matches = searchBySketch(index, toStrokes(shapes.heart), true, 100, null, stats());
+  const phosphor = matches.map((match) => icons[match.index]).filter((icon) => icon.source === 'phosphor');
+  assert.ok(phosphor.some((icon) => icon.id === 'phosphor:heart'), phosphor.map((icon) => icon.name).join('、'));
+  assert.ok(phosphor.every((icon) => !icon.sketchAs));
+});
+
 test('填充图标和线性图标能互相匹配', () => {
   const similar = findSimilar(index, indexOf('tabler:heart-filled'), 20, stats()).map((match) => icons[match.index].id);
   assert.ok(similar.includes('lucide:heart') && similar.includes('tabler:heart'), similar.join('、'));

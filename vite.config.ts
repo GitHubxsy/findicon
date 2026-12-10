@@ -6,6 +6,7 @@ interface IndexInfo {
   version: string;
   counts: Record<string, number>;
   firstScreen: string;
+  chunks: string[];
 }
 
 // 启动和构建时读取 icons/custom/ 生成索引；开发时目录有变化就重新生成并刷新页面
@@ -35,6 +36,7 @@ function iconIndex(): Plugin {
       handler: (html) =>
         html
           .replaceAll('__DATA_VERSION__', info.version)
+          .replace('__DATA_CHUNKS__', info.chunks.join(','))
           .replace('<!--first-screen-->', info.firstScreen)
           .replace('<!--status-->', `共 ${info.counts.all} 个图标`)
           .replace(/<!--count:(\w+)-->/g, (_, key: string) => String(info.counts[key] ?? '')),

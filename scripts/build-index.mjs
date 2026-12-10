@@ -1,8 +1,8 @@
 // 生成统一的图标索引 public/data/icons.json，以及手绘索引 public/data/sketch-*.bin。
-// 来源：lucide-static、@tabler/icons（官方图标数据）+ icons/custom/（自有图标）。
+// 来源：lucide-static、@tabler/icons、@phosphor-icons/core（官方图标数据）+ icons/custom/（自有图标）。
 // 运行方式：pnpm index；pnpm dev / pnpm build 启动时也会自动执行。
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cellHtml } from '../src/cell.ts';
@@ -11,6 +11,7 @@ import { buildSketchIndex } from './build-sketch.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LUCIDE_DIR = join(ROOT, 'node_modules/lucide-static');
 const TABLER_DIR = join(ROOT, 'node_modules/@tabler/icons');
+const PHOSPHOR_DIR = join(ROOT, 'node_modules/@phosphor-icons/core');
 export const CUSTOM_DIR = join(ROOT, 'icons/custom');
 const OUTPUT_DIR = join(ROOT, 'public/data');
 const CACHE_DIR = join(ROOT, 'node_modules/.cache/findicon');
@@ -151,6 +152,48 @@ function readTabler() {
   return { id: 'tabler', name: 'Tabler Icons', url: 'https://tabler.io/icons', version, license, icons };
 }
 
+/** Phosphor 的六种粗细；第一个（常规）作为这个图标在手绘索引里的代表 */
+const PHOSPHOR_WEIGHTS = ['regular', 'bold', 'light', 'thin', 'fill', 'duotone'];
+/** 各种粗细的中文说法，直接作为搜索词（不走词表：light 在词表里是「灯光」） */
+const PHOSPHOR_WEIGHT_ZH = {
+  bold: ['粗体', '加粗'],
+  light: ['细体', '较细'],
+  thin: ['极细', '纤细'],
+  fill: ['填充', '实心'],
+  duotone: ['双色'],
+};
+
+async function readPhosphor() {
+  const { icons: meta } = await import('@phosphor-icons/core');
+  const { version } = readJson(join(PHOSPHOR_DIR, 'package.json'));
+  const license = readFileSync(join(PHOSPHOR_DIR, 'LICENSE'), 'utf8');
+
+  const icons = [...meta]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((icon) =>
+      PHOSPHOR_WEIGHTS.flatMap((weight) => {
+        const name = weight === 'regular' ? icon.name : `${icon.name}-${weight}`;
+        const file = join(PHOSPHOR_DIR, 'assets', weight, `${name}.svg`);
+        if (!existsSync(file)) return [];
+        const svg = compact(dropClass(readFileSync(file, 'utf8')));
+        return {
+          name,
+          // 形如 *new* 的是官方的内部标记，不是搜索词
+          tags: [...new Set(icon.tags.map(String).filter((tag) => !/^\*.*\*$/.test(tag)))],
+          categories: icon.categories ?? [],
+          svg,
+          license: 'MIT',
+          style: weight === 'fill' || weight === 'duotone' ? 'fill' : 'stroke',
+          // 六种粗细的形状几乎一样：手绘索引只收常规那一个，其余的借用它的形状
+          ...(weight === 'regular'
+            ? { sketch: { svg } }
+            : { sketch: null, sketchAs: icon.name, zhName: icon.name, zhExtra: PHOSPHOR_WEIGHT_ZH[weight] }),
+        };
+      }),
+    );
+  return { id: 'phosphor', name: 'Phosphor Icons', url: 'https://phosphoricons.com', version, license, icons };
+}
+
 function sanitize(svg) {
   return compact(
     svg
@@ -240,6 +283,9 @@ function packLibrary({ icons, ...info }) {
         ...(wraps.indexOf(wrap) ? { w: wraps.indexOf(wrap) } : {}),
         ...(icon.license === defaults.license ? {} : { l: icon.license }),
         ...(icon.style === defaults.style ? {} : { s: icon.style }),
+        ...(icon.sketchAs ? { p: icon.sketchAs } : {}),
+        ...(icon.zhName ? { k: icon.zhName } : {}),
+        ...(icon.zhExtra ? { x: icon.zhExtra } : {}),
       };
     }),
   };
@@ -248,43 +294,56 @@ function packLibrary({ icons, ...info }) {
 export async function buildIndex() {
   const started = Date.now();
   const custom = readCustom();
-  const libraries = [readLucide(), readTabler()];
-
-  // 只带上图标名、标签、分类里出现过的词
+  // 数据分成几批，页面按顺序加载：第一批到了就能用，后面的在后台陆续到。
+  // 图标的顺序（也就是手绘索引里的序号）是各批依次相接。
+  const chunks = [
+    { id: 'core', custom, libraries: [readLucide(), readTabler()] },
+    { id: 'phosphor', custom: [], libraries: [await readPhosphor()] },
+  ];
+  const libraries = chunks.flatMap((chunk) => chunk.libraries);
   const dictionary = readJson(join(ROOT, 'data/icon-zh.json'));
-  const zh = {};
-  for (const library of libraries) {
-    for (const icon of library.icons) {
-      for (const word of [icon.name, ...icon.name.split('-'), ...icon.tags, ...icon.categories]) {
-        const key = word.toLowerCase();
-        if (dictionary[key]) zh[key] = dictionary[key];
-      }
-    }
-  }
 
   mkdirSync(OUTPUT_DIR, { recursive: true });
-  // 顺序：自有图标、Lucide、Tabler。手绘索引按同样的顺序排列
-  writeFileSync(
-    join(OUTPUT_DIR, 'icons.json'),
-    JSON.stringify({ zh, custom, libraries: libraries.map(packLibrary) }),
-  );
+  const files = [];
+  let indexed = 0;
+  for (const chunk of chunks) {
+    // 只带上这一批的图标名、标签、分类里出现过的词
+    const zh = {};
+    for (const library of chunk.libraries) {
+      for (const icon of library.icons) {
+        const name = icon.zhName ?? icon.name;
+        for (const word of [name, ...name.split('-'), ...icon.tags, ...icon.categories]) {
+          const key = word.toLowerCase();
+          if (dictionary[key]) zh[key] = dictionary[key];
+        }
+      }
+    }
 
-  const indexed = await buildSketchIndex(
-    [
-      { key: 'custom', cache: false, sources: custom.map((icon) => ({ id: icon.id, svg: icon.svg })) },
-      ...libraries.map((library) => ({
-        key: `${library.id}-${library.version}`,
-        cache: true,
-        sources: library.icons.map((icon) => ({ id: `${library.id}:${icon.name}`, ...icon.sketch })),
-      })),
-    ],
-    OUTPUT_DIR,
-    CACHE_DIR,
-  );
+    writeFileSync(
+      join(OUTPUT_DIR, `icons-${chunk.id}.json`),
+      JSON.stringify({ zh, custom: chunk.custom, libraries: chunk.libraries.map(packLibrary) }),
+    );
+    indexed += await buildSketchIndex(
+      [
+        { key: 'custom', cache: false, sources: chunk.custom.map((icon) => ({ id: icon.id, svg: icon.svg })) },
+        ...chunk.libraries.map((library) => ({
+          key: `${library.id}-${library.version}`,
+          cache: true,
+          sources: library.icons.map((icon) => ({ id: `${library.id}:${icon.name}`, ...icon.sketch })),
+        })),
+      ],
+      OUTPUT_DIR,
+      CACHE_DIR,
+      chunk.id,
+    );
+    files.push(`icons-${chunk.id}.json`, `sketch-fit-${chunk.id}.bin`, `sketch-framed-${chunk.id}.bin`);
+  }
+  // 清掉以前生成、现在不用的文件
+  for (const file of readdirSync(OUTPUT_DIR)) if (!files.includes(file)) rmSync(join(OUTPUT_DIR, file));
 
   // 数据文件的版本号：页面按它请求数据，保证图标索引和手绘索引总是同一批，也方便长期缓存
   const hash = createHash('sha256');
-  for (const file of ['icons.json', 'sketch-fit.bin', 'sketch-framed.bin']) hash.update(readFileSync(join(OUTPUT_DIR, file)));
+  for (const file of files) hash.update(readFileSync(join(OUTPUT_DIR, file)));
   const version = hash.digest('hex').slice(0, 12);
 
   // 首屏：和页面加载完数据后显示的前几个图标完全一样
@@ -301,7 +360,7 @@ export async function buildIndex() {
       `自有 ${custom.length} 个（其中示例 ${custom.filter((icon) => icon.sample).length} 个）；` +
       `手绘索引 ${indexed} 个，用时 ${((Date.now() - started) / 1000).toFixed(1)} 秒`,
   );
-  return { version, counts, firstScreen };
+  return { version, counts, firstScreen, chunks: chunks.map((chunk) => chunk.id) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await buildIndex();

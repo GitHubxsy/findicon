@@ -1,6 +1,6 @@
 import './style.css';
 import { cellHtml, escapeHtml, sourceLabel } from './cell.ts';
-import { loadIcons } from './data.ts';
+import { loadIcons, type Library } from './data.ts';
 import { DrawPad, FRAME } from './draw-pad.ts';
 import { renderPng } from './export-png.ts';
 import { isLight, recolor } from './recolor.ts';
@@ -22,7 +22,10 @@ const PALETTE: (string | null)[] = [null, '#18181b', '#71717a', '#ef4444', '#f97
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 /** 数据文件的版本号，构建时写在 HTML 里 */
-const DATA_VERSION = document.querySelector<HTMLMetaElement>('meta[name="findicon-data"]')?.content ?? '';
+const DATA_META = document.querySelector<HTMLMetaElement>('meta[name="findicon-data"]');
+const DATA_VERSION = DATA_META?.content ?? '';
+/** 数据分成几批，按顺序加载：第一批到了就能用，其余的在后台陆续到 */
+const DATA_CHUNKS = (DATA_META?.dataset.chunks ?? 'core').split(',');
 const DATA_URL = new URL(`${import.meta.env.BASE_URL}data/`, location.href).href;
 
 const grid = $('#grid');
@@ -74,13 +77,21 @@ let color: string | null = null;
 let sketchReady = false;
 let toastTimer = 0;
 let openWhenLoaded = -1;
+/** 还没到的数据批数 */
+let pendingChunks = DATA_CHUNKS.length;
+const indexById = new Map<string, number>();
 
 // 手绘索引是独立的文件，不依赖图标数据：页面一打开就让 Worker 去下载
-const sketch = new SketchSearch(DATA_URL, DATA_VERSION, {
+const sketch = new SketchSearch(DATA_URL, DATA_VERSION, DATA_CHUNKS, {
   onReady(indexed, ms) {
     sketchReady = true;
     sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
     sketchStatus.dataset.ms = ms.toFixed(0);
+  },
+  // 后面几批的手绘索引到了：正在画的话，把新到的图标也算进来
+  onExtended(indexed) {
+    sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
+    if (isSketching()) update();
   },
   onResult: showMatches,
   onSimilar: showSimilar,
@@ -149,13 +160,18 @@ function update() {
 
   sketch.cancel();
   scores = new Map();
-  show(base, filtered ? `找到 ${base.length} 个图标` : `共 ${base.length} 个图标`);
+  show(base, countText(base.length, filtered));
 }
+
+const countText = (count: number, filtered: boolean) =>
+  `${filtered ? '找到' : '共'} ${count} 个图标${pendingChunks ? '（其余图标库加载中…）' : ''}`;
 
 function showMatches(matches: SketchMatch[], timing: SearchTiming) {
   // 记下这次匹配的耗时和工作量，方便排查性能
   status.dataset.timing = `${timing.ms.toFixed(1)}ms ${timing.scored}/${timing.candidates}`;
   if (!isSketching()) return;
+  // 手绘索引可能比图标数据先到，还没有数据的图标先不显示
+  matches = matches.filter((match) => match.index < icons.length);
   scores = new Map(matches.map((match) => [match.index, match.score]));
   show(
     matches.map((match) => match.index),
@@ -169,8 +185,10 @@ function show(indices: number[], message: string) {
   grid.textContent = '';
   status.textContent = message;
   empty.hidden = indices.length > 0;
-  empty.textContent = isSketching()
-    ? '没有找到形状接近的图标，换个画法或放宽筛选试试。'
+  empty.textContent = pendingChunks
+    ? '这个图标库还在加载，马上就好…'
+    : isSketching()
+      ? '没有找到形状接近的图标，换个画法或放宽筛选试试。'
     : view === 'favorites' && !favorites.size
       ? '还没有收藏。点开图标，点「收藏」就会出现在这里。'
       : view === 'recent' && !recent.length
@@ -284,12 +302,14 @@ function findSimilar() {
   if (!selected) return;
   $('#similar-find').hidden = true;
   $('#similar-note').textContent = sketchReady ? '正在查找…' : '正在加载手绘索引，稍后显示…';
-  sketch.similar(icons.indexOf(selected), SIMILAR_POOL);
+  // 同一图标的其他粗细不在手绘索引里，用它的代表图标去找
+  sketch.similar(indexById.get(selected.sketchAs ?? selected.id) ?? -1, SIMILAR_POOL);
 }
 
 function showSimilar(candidates: SketchMatch[]) {
   // 结果回来时如果已经换了图标、还没再点查找，就不显示
   if (!selected || !$('#similar-find').hidden) return;
+  candidates = candidates.filter((match) => match.index < icons.length && icons[match.index] !== selected);
   const matches = rankSimilar(selected, candidates);
   $('#similar-note').textContent = matches.length ? '相似图标（点击切换）' : '没有找到形状相近的图标。';
   $('#similar').innerHTML = matches
@@ -488,33 +508,51 @@ function bindEvents() {
   }
 }
 
+/** 一批图标数据到了：接在已有图标后面（序号不变），并刷新列表 */
+function addIcons(added: IconRecord[], libraries: Library[]) {
+  const first = icons.length === 0;
+  for (const icon of added) {
+    indexById.set(icon.id, icons.length);
+    icons.push(icon);
+    haystacks.push([icon.name, icon.id, ...(icon.nameZh ?? []), ...icon.tags, ...icon.categories].join('\n').toLowerCase());
+  }
+  renderCounts();
+  $('#licenses').insertAdjacentHTML(
+    'beforeend',
+    libraries
+      .map(
+        (library) =>
+          `<h3>${escapeHtml(library.name)} 许可证</h3>` +
+          `<p class="muted">版本 ${escapeHtml(library.version)} · <a href="${escapeHtml(library.url)}" target="_blank" rel="noreferrer">${escapeHtml(library.url)}</a></p>` +
+          `<pre class="license">${escapeHtml(library.license)}</pre>`,
+      )
+      .join(''),
+  );
+
+  const filtered = source !== 'all' || view !== 'all' || queryInput.value.trim() !== '';
+  if (first || filtered || isSketching()) {
+    // 第一批，或者正在搜索、筛选、手绘：重新算一遍结果
+    update();
+  } else {
+    // 只是在浏览全部图标：新到的接在列表后面，不打断已经滚动到的位置
+    visible = filterIcons();
+    status.textContent = countText(visible.length, false);
+    if (rendered < visible.length) observer.observe(more);
+  }
+}
+
 async function start() {
   bindEvents();
 
-  const index = await loadIcons(`${DATA_URL}icons.json?v=${DATA_VERSION}`);
-  icons = index.icons;
-  haystacks = icons.map((icon) =>
-    [icon.name, icon.id, ...(icon.nameZh ?? []), ...icon.tags, ...icon.categories].join('\n').toLowerCase(),
-  );
-
-  const count = (filter: SourceFilter) =>
-    filter === 'all' ? icons.length : icons.filter((icon) => icon.source === filter).length;
-  for (const label of document.querySelectorAll<HTMLElement>('[data-count]')) {
-    label.textContent = String(count(label.dataset.count as SourceFilter));
+  for (const chunk of DATA_CHUNKS) {
+    const loaded = await loadIcons(`${DATA_URL}icons-${chunk}.json?v=${DATA_VERSION}`);
+    pendingChunks--;
+    addIcons(loaded.icons, loaded.libraries);
+    if (openWhenLoaded >= 0 && icons[openWhenLoaded]) {
+      openDetail(icons[openWhenLoaded]);
+      openWhenLoaded = -1;
+    }
   }
-  renderCounts();
-  $('#licenses').innerHTML = index.libraries
-    .map(
-      (library) =>
-        `<h3>${escapeHtml(library.name)} 许可证</h3>` +
-        `<p class="muted">版本 ${escapeHtml(library.version)} · <a href="${escapeHtml(library.url)}" target="_blank" rel="noreferrer">${escapeHtml(library.url)}</a></p>` +
-        `<pre class="license">${escapeHtml(library.license)}</pre>`,
-    )
-    .join('');
-
-  // 加载期间如果已经输入了关键词或画了草图，这里一并生效
-  update();
-  if (openWhenLoaded >= 0 && icons[openWhenLoaded]) openDetail(icons[openWhenLoaded]);
 
   // 离线缓存只在正式构建里启用，开发时不缓存
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {

@@ -9,7 +9,9 @@ async function waitForCache(page: import('@playwright/test').Page) {
       page.evaluate(async () => {
         const cache = await caches.open('findicon');
         const urls = (await cache.keys()).map((request) => request.url);
-        return ['icons.json', 'sketch-fit.bin'].every((file) => urls.some((url) => url.includes(file)));
+        return ['icons-core.json', 'icons-phosphor.json', 'sketch-fit-core.bin', 'sketch-fit-phosphor.bin'].every((file) =>
+          urls.some((url) => url.includes(file)),
+        );
       }),
     )
     .toBe(true);

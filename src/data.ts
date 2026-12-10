@@ -1,4 +1,4 @@
-// 读取图标索引（public/data/icons.json）并展开成统一的图标记录。
+// 读取一批图标索引（public/data/icons-<批>.json）并展开成统一的图标记录。
 // 开源图标库在索引里是紧凑形式，见 scripts/build-index.mjs 的 packLibrary。
 import type { IconRecord, IconSource, IconStyle } from './types.ts';
 
@@ -18,6 +18,11 @@ interface PackedIcon {
   w?: number;
   l?: string;
   s?: IconStyle;
+  /** 借用哪个图标的手绘形状 */
+  p?: string;
+  /** 查中文词表时用的名字（默认就是图标名）和额外的中文词 */
+  k?: string;
+  x?: string[];
 }
 
 interface PackedLibrary extends Library {
@@ -42,6 +47,7 @@ class LibraryIcon implements IconRecord {
   license: string;
   style: IconStyle;
   nameZh: string[];
+  sketchAs?: string;
   private wrap: string;
   private body: string;
 
@@ -52,10 +58,12 @@ class LibraryIcon implements IconRecord {
     this.categories = icon.c;
     this.license = icon.l ?? library.defaults.license;
     this.style = icon.s ?? library.defaults.style;
+    if (icon.p) this.sketchAs = `${library.id}:${icon.p}`;
     this.wrap = library.wraps[icon.w ?? 0];
     this.body = icon.b;
     // 官方只有英文名和英文标签，按词表补上中文
-    this.nameZh = chinese([icon.n, ...icon.n.split('-')]);
+    const key = icon.k ?? icon.n;
+    this.nameZh = [...chinese([key, ...key.split('-')]), ...(icon.x ?? [])];
     this.tags = [...icon.t, ...chinese([...icon.t, ...icon.c])];
   }
 
@@ -78,7 +86,7 @@ export async function loadIcons(url: string): Promise<{ icons: IconRecord[]; lib
     return [...found];
   };
 
-  // 顺序必须和手绘索引一致：自有图标、然后各个开源库
+  // 顺序必须和这一批的手绘索引一致：自有图标、然后各个开源库
   const icons: IconRecord[] = [...index.custom];
   for (const library of index.libraries) {
     for (const icon of library.icons) icons.push(new LibraryIcon(library, icon, chinese));

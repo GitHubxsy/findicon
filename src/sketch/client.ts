@@ -17,12 +17,14 @@ export class SketchSearch {
   private similarId = 0;
   private similarQuery: { index: number; limit: number } | null = null;
 
-  /** base：存放 sketch-fit.bin / sketch-framed.bin 的目录地址；version：数据版本号 */
+  /** base：存放手绘索引文件的目录地址；version：数据版本号；chunks：数据分成的几批 */
   constructor(
     base: string,
     version: string,
+    chunks: string[],
     handlers: {
       onReady(indexed: number, ms: number): void;
+      onExtended(indexed: number): void;
       onResult(matches: SketchMatch[], timing: SearchTiming): void;
       onSimilar(matches: SketchMatch[], timing: SearchTiming): void;
       onError(message: string): void;
@@ -32,6 +34,8 @@ export class SketchSearch {
       if (data.type === 'ready') {
         this.ready = true;
         handlers.onReady(data.indexed, data.ms);
+      } else if (data.type === 'extended') {
+        handlers.onExtended(data.indexed);
       } else if (data.type === 'error') {
         this.busy = false;
         handlers.onError(data.message);
@@ -46,7 +50,7 @@ export class SketchSearch {
       this.flush();
     };
     this.worker.onerror = (event) => handlers.onError(event.message || '手绘搜索线程出错');
-    this.post({ type: 'init', base, version });
+    this.post({ type: 'init', base, version, chunks });
   }
 
   private post(message: WorkerRequest) {

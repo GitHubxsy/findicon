@@ -1,4 +1,4 @@
-// 生成手绘索引 public/data/sketch-fit.bin 和 sketch-framed.bin。
+// 生成手绘索引 public/data/sketch-fit-<批>.bin 和 sketch-framed-<批>.bin。
 // 把每个图标画成细线、落到 32×32 网格上，页面里的 Worker 直接读结果，不用再在浏览器里现算。
 // 开源图标库的结果按版本缓存在 node_modules/.cache/findicon/，所以只有第一次运行比较慢。
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -108,6 +108,8 @@ async function svgPoints(svg) {
 }
 
 async function packIcon(source) {
+  // 没有给出图形的图标不进手绘索引（比如同一图标的其他粗细，借用代表图标的形状）
+  if (!source.paths && !source.fills && !source.svg) return { fit: null, framed: null };
   try {
     const points = source.paths
       ? strokePoints(source.paths)
@@ -123,9 +125,9 @@ async function packIcon(source) {
 
 /**
  * groups：[{ key, cache, sources }]，sources 与图标顺序一一对应，
- * 每项是 { id, paths } / { id, fills } / { id, svg }。
+ * 每项是 { id, paths } / { id, fills } / { id, svg }，或只有 id（不进索引）。
  */
-export async function buildSketchIndex(groups, outputDir, cacheDir) {
+export async function buildSketchIndex(groups, outputDir, cacheDir, name) {
   const packed = [];
   for (const group of groups) {
     const cacheFile = join(cacheDir, `sketch-${group.key}-v${CACHE_VERSION}.json`);
@@ -145,7 +147,7 @@ export async function buildSketchIndex(groups, outputDir, cacheDir) {
   }
 
   mkdirSync(outputDir, { recursive: true });
-  writeFileSync(join(outputDir, 'sketch-fit.bin'), encodeShapes(packed.map((shape) => shape.fit)));
-  writeFileSync(join(outputDir, 'sketch-framed.bin'), encodeShapes(packed.map((shape) => shape.framed)));
+  writeFileSync(join(outputDir, `sketch-fit-${name}.bin`), encodeShapes(packed.map((shape) => shape.fit)));
+  writeFileSync(join(outputDir, `sketch-framed-${name}.bin`), encodeShapes(packed.map((shape) => shape.framed)));
   return packed.filter((shape) => shape.fit).length;
 }

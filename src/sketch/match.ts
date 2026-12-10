@@ -321,8 +321,8 @@ class ShapeSet {
   }
 }
 
-/** 所有图标的手绘索引 */
-export class IconIndex {
+/** 一批图标的手绘索引 */
+class IndexPart {
   readonly count: number;
   private shapes: ShapeSet;
   private interiors: ShapeSet;
@@ -399,6 +399,58 @@ export class IconIndex {
 /** 分数相同时按图标顺序排，保证每次结果一致 */
 const byScore = (a: SketchMatch, b: SketchMatch) => a.score - b.score || a.index - b.index;
 
+/**
+ * 所有图标的手绘索引。数据分批到达，每到一批就接在后面；
+ * 图标的序号是各批依次相接，和页面里图标的顺序一致。
+ */
+export class IconIndex {
+  count = 0;
+  private parts: IndexPart[] = [];
+  private starts: number[] = [];
+
+  constructor(data?: DecodedShapes) {
+    if (data) this.add(data);
+  }
+
+  add(data: DecodedShapes) {
+    this.starts.push(this.count);
+    this.parts.push(new IndexPart(data));
+    this.count += data.count;
+  }
+
+  /** 找到序号所在的那一批；返回批的下标，批内序号放在 this.local */
+  private local = 0;
+  private locate(index: number) {
+    let part = this.parts.length - 1;
+    while (part > 0 && index < this.starts[part]) part--;
+    this.local = index - this.starts[part];
+    return this.parts[part];
+  }
+
+  has(index: number) {
+    return index >= 0 && index < this.count && this.locate(index).has(this.local);
+  }
+
+  pixelsOf(index: number) {
+    return this.locate(index).pixelsOf(this.local);
+  }
+
+  lowerBound(index: number, sketch: Sketch) {
+    return this.locate(index).lowerBound(this.local, sketch);
+  }
+
+  score(index: number, sketch: Sketch) {
+    return this.locate(index).score(this.local, sketch);
+  }
+
+  /** 空闲时分批预热；返回 false 表示全部算完 */
+  warm(step: number) {
+    let more = false;
+    for (const part of this.parts) more = part.warm(step) || more;
+    return more;
+  }
+}
+
 interface Variant {
   sketch: Sketch;
   penalty: number;
@@ -425,7 +477,7 @@ function rank(
 ): SketchMatch[] {
   const candidates: number[] = [];
   const consider = (icon: number) => {
-    if (icon !== exclude && icon < index.count && index.has(icon)) candidates.push(icon);
+    if (icon !== exclude && index.has(icon)) candidates.push(icon);
   };
   if (allowed) for (let k = 0; k < allowed.length; k++) consider(allowed[k]);
   else for (let icon = 0; icon < index.count; icon++) consider(icon);
@@ -559,7 +611,7 @@ const ORIENTATION_PENALTY = 1.5;
  * 并且换几个朝向各比一次，取最好的结果。
  */
 export function findSimilar(index: IconIndex, target: number, limit: number, stats: SearchStats): SketchMatch[] {
-  if (target >= index.count || !index.has(target)) return [];
+  if (!index.has(target)) return [];
   const pixels = index.pixelsOf(target);
   const original = sketchFromPixels(pixels);
   if (!original) return [];

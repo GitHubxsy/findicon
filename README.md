@@ -6,7 +6,12 @@
 
 在线使用：https://githubxsy.github.io/findicon/
 
-图标有三类：[Lucide](https://lucide.dev)（2181 个）和 [Tabler Icons](https://tabler.io/icons)（6916 个，含线性和填充两种风格）两个开源图标库，以及放在 `icons/custom/` 里的自有图标。所有搜索都在浏览器里完成，不调用外部接口，不需要任何密钥。
+共一万八千多个图标，来自三个开源图标库和你自己的图标：
+
+- [Lucide](https://lucide.dev)：2181 个，线性。
+- [Tabler Icons](https://tabler.io/icons)：6916 个，线性和填充两种风格。
+- [Phosphor Icons](https://phosphoricons.com)：9072 个，每个图标有常规、粗、细、极细、填充、双色六种粗细。
+- 自有图标：放在 `icons/custom/` 里。所有搜索都在浏览器里完成，不调用外部接口，不需要任何密钥。
 
 ## 使用场景
 
@@ -32,14 +37,16 @@
 | 功能 | 说明 |
 | --- | --- |
 | 关键词搜索 | 匹配名称、标签、分类，支持中文和英文，不区分大小写；多个词用空格分开，需同时命中 |
-| 手绘搜索 | 在手绘框里画形状找相似图标；「自动适配」开启时不在意画的位置和大小 |
-| 来源筛选 | 全部 / Lucide / Tabler / 自有图标，可以和关键词、手绘同时使用 |
+| 手绘搜索 | 在手绘框里画形状找相似图标；「自动适配」开启时不在意画的位置和大小。Phosphor 的六种粗细形状几乎一样，手绘结果里只出现常规那一种，其他粗细用关键词找（如 `heart bold`、`爱心 粗体`） |
+| 来源筛选 | 全部 / Lucide / Tabler / Phosphor / 自有图标，可以和关键词、手绘同时使用 |
 | 修改颜色 | 预设色或自定义颜色，对预览、复制、下载（SVG 和 PNG）都生效；多色图标会统一成一种颜色 |
 | 复制 / 下载 | 先选格式再点「复制」或「下载」。SVG：复制代码或下载 `.svg` 文件；PNG：透明背景，可选 128 / 256 / 512 / 1024 像素。选过的格式会记住 |
 | 相似图标 | 点开图标后点「查找相似图标」，列出 12 个形状相近的图标（不同朝向的也算），点一下直接切换 |
 | 收藏 / 最近使用 | 点开图标可收藏；复制或下载过的图标记入最近使用（最多 30 个）。只存在当前浏览器里，不需要登录，换设备或清除浏览器数据后不保留 |
 
 桌面和手机都能用，支持鼠标和触摸。
+
+图标数据分批加载：自有图标、Lucide 和 Tabler 先到，打开就能搜；Phosphor 在后台接着加载，到了以后自动并入，不需要任何操作。
 
 打开过一次之后，页面和图标数据会缓存在浏览器里：再次打开不用等网络，断网也能用。站点更新后，下一次打开时会在后台取到新版本并提示刷新。
 
@@ -61,9 +68,9 @@ pnpm dev
 | `pnpm index` | 手动重新生成图标索引和手绘索引 |
 | `pnpm fetch:lucide-meta` | 升级 `lucide-static` 后，重新拉取 Lucide 的分类数据 |
 
-开源图标数据来自 npm 包 `lucide-static` 和 `@tabler/icons`，升级图标库只需升级对应的包。
+开源图标数据来自 npm 包 `lucide-static`、`@tabler/icons` 和 `@phosphor-icons/core`，升级图标库只需升级对应的包。
 
-图标索引和手绘索引都在构建时生成（`public/data/`）。第一次运行要给九千多个图标建手绘索引，大约多花几秒；结果按图标库版本缓存在 `node_modules/.cache/findicon/`，之后启动不受影响。
+图标索引和手绘索引都在构建时生成（`public/data/`）。第一次运行要给一万多个图标建手绘索引，大约多花几秒；结果按图标库版本缓存在 `node_modules/.cache/findicon/`，之后启动不受影响。
 
 推送到 `main` 分支后，GitHub Actions 会自动构建、跑测试，测试通过才发布到 GitHub Pages。
 
@@ -118,11 +125,12 @@ SVG 是填充还是描边风格、`viewBox` 多大都可以，关键词搜索和
 
 ## 中文搜索词表
 
-Lucide 和 Tabler 官方只有英文名和英文标签，中文搜索靠仓库里的词表 `data/icon-zh.json`（约 4400 个英文词，各对应 1～3 个中文词）。某个词搜不到或译得不好时，直接改这个文件（格式 `"英文词": ["中文一", "中文二"]`），重新生成索引即可。
+三个开源图标库官方都只有英文名和英文标签，中文搜索靠仓库里的词表 `data/icon-zh.json`（约 4800 个英文词，各对应 1～3 个中文词）。某个词搜不到或译得不好时，直接改这个文件（格式 `"英文词": ["中文一", "中文二"]`），重新生成索引即可。
 
 ## 许可证说明
 
 - **Lucide 图标**按 ISC License 授权，© Lucide Icons and Contributors。其中源自 Feather 的图标仍按 MIT License 授权，© 2013-present Cole Bemis。点开图标可以看到它适用哪一种；许可证全文在页面页脚的「关于与许可证」里，也在 `node_modules/lucide-static/LICENSE`。复制或下载的 Lucide SVG 保留了文件头的许可证注释。
 - **Tabler Icons** 按 MIT License 授权，© 2020-2026 Paweł Kuna。许可证全文同样在「关于与许可证」里，也在 `node_modules/@tabler/icons/LICENSE`。
+- **Phosphor Icons** 按 MIT License 授权，© 2023 Phosphor Icons。许可证全文同样在「关于与许可证」里，也在 `node_modules/@phosphor-icons/core/LICENSE`。
 - **手绘搜索**的思路参考了 Lucide 官方站点的公开实现（[lucide-icons/lucide PR #5394](https://github.com/lucide-icons/lucide/pull/5394)，ISC License）。
 - **自有图标**按各自 JSON 里的 `license` 字段授权。

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { draw, names, openApp, origins, shapes, waitForSketch } from './helpers';
+import { draw, names, openApp, origins, shapes, waitForAll, waitForSketch } from './helpers';
 
 test('首屏图标直接写在 HTML 里，数量和数据一致', async ({ page, request }) => {
   const html = await (await request.get('./')).text();
@@ -39,7 +39,8 @@ test('来源筛选可以和关键词同时生效', async ({ page }) => {
   await openApp(page);
   await page.fill('#query', 'heart');
 
-  for (const [source, label] of [['lucide', 'Lucide'], ['tabler', 'Tabler']]) {
+  await waitForAll(page);
+  for (const [source, label] of [['lucide', 'Lucide'], ['tabler', 'Tabler'], ['phosphor', 'Phosphor']]) {
     await page.click(`[data-source=${source}]`);
     const shown = await origins(page);
     expect(shown.length).toBeGreaterThan(0);

@@ -7,8 +7,9 @@ import { loadRecords, loadSketchIndex, readData } from './helpers.mjs';
 const { icons, libraries } = await loadRecords();
 const byId = new Map(icons.map((icon) => [icon.id, icon]));
 
-test('两个开源图标库都在，数量合理', () => {
-  assert.deepEqual(libraries.map((library) => library.id), ['lucide', 'tabler']);
+test('三个开源图标库都在，数量合理', () => {
+  assert.deepEqual(libraries.map((library) => library.id), ['lucide', 'tabler', 'phosphor']);
+  assert.ok(icons.filter((icon) => icon.source === 'phosphor').length > 8000);
   assert.ok(icons.filter((icon) => icon.source === 'lucide').length > 1500);
   assert.ok(icons.filter((icon) => icon.source === 'tabler').length > 5000);
   for (const library of libraries) assert.match(library.license, /Permission/, `${library.name} 缺少许可证全文`);
@@ -17,7 +18,7 @@ test('两个开源图标库都在，数量合理', () => {
 test('每个图标的记录字段齐全，id 不重复', () => {
   assert.equal(byId.size, icons.length);
   for (const icon of icons) {
-    assert.match(icon.id, /^(lucide|tabler|custom):.+/);
+    assert.match(icon.id, /^(lucide|tabler|phosphor|custom):.+/);
     assert.ok(icon.name, `${icon.id} 没有名称`);
     assert.ok(Array.isArray(icon.tags) && Array.isArray(icon.categories), `${icon.id} 的标签或分类不是数组`);
     assert.ok(icon.license, `${icon.id} 没有许可证`);
@@ -37,6 +38,20 @@ test('Tabler 的线性和填充图标都有，风格标对了', () => {
   assert.equal(byId.get('tabler:heart').style, 'stroke');
   assert.equal(byId.get('tabler:heart-filled').style, 'fill');
   assert.equal(byId.get('tabler:heart').license, 'MIT');
+});
+
+test('Phosphor 的六种粗细都有，中文词不受粗细后缀干扰', () => {
+  for (const suffix of ['', '-bold', '-light', '-thin', '-fill', '-duotone']) {
+    const icon = byId.get(`phosphor:heart${suffix}`);
+    assert.ok(icon, `缺少 phosphor:heart${suffix}`);
+    assert.equal(icon.license, 'MIT');
+    assert.ok(icon.nameZh.includes('爱心'));
+    assert.equal(icon.sketchAs, suffix ? 'phosphor:heart' : undefined);
+  }
+  assert.ok(byId.get('phosphor:heart-bold').nameZh.includes('粗体'));
+  // light 在词表里是「灯光」，不能让所有细体图标都被「灯光」搜到
+  assert.ok(!byId.get('phosphor:heart-light').nameZh.includes('灯光'));
+  assert.equal(byId.get('phosphor:heart-fill').style, 'fill');
 });
 
 test('开源图标都有中文标签', () => {
@@ -64,7 +79,12 @@ test('手绘索引和图标一一对应', () => {
     assert.equal(index.count, icons.length, `${mode} 索引的图标数和图标索引不一致`);
     let empty = 0;
     for (let i = 0; i < index.count; i++) if (!index.has(i)) empty++;
-    assert.ok(empty < icons.length * 0.01, `${mode} 索引里没有形状的图标太多：${empty} 个`);
+    // Phosphor 的其他粗细借用常规那个的形状，自己不在索引里
+    const borrowed = icons.filter((icon) => icon.sketchAs).length;
+    assert.ok(empty - borrowed < icons.length * 0.01, `${mode} 索引里没有形状的图标太多：${empty - borrowed} 个`);
+    for (const icon of icons.filter((icon) => icon.sketchAs).slice(0, 50)) {
+      assert.ok(index.has(icons.findIndex((other) => other.id === icon.sketchAs)), `${icon.id} 借用的形状不在索引里`);
+    }
   }
 });
 
@@ -80,5 +100,5 @@ test('手绘索引文件可以原样解码再编码', () => {
   assert.equal(decoded.looseInk[0], 0.25);
   assert.equal(decoded.masks[0] & 1, 1);
   assert.equal(decoded.masks[127] & 0x80, 0x80);
-  assert.ok(readData('sketch-fit.bin').length > 100_000);
+  assert.ok(readData('sketch-fit-core.bin').length > 100_000);
 });
