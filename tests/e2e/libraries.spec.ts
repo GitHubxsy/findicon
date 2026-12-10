@@ -17,10 +17,12 @@ test('图标库分批到达：第一批到了就能搜，后面的到了自动�
 
   // 往下滚一段，等后面的库到达：位置不应该跳
   await page.evaluate(() => window.scrollTo(0, 1500));
-  const before = await page.evaluate(() => window.scrollY);
-  expect(before).toBeGreaterThan(1000);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  // 看的是屏幕上的图标有没有动（状态栏文字变短时工具栏可能少一行，浏览器会自动补偿滚动位置）
+  const top = () => page.evaluate(() => document.querySelectorAll('.cell')[80].getBoundingClientRect().top);
+  const before = await top();
   await expect(page.locator('#status')).not.toContainText('加载中');
-  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  expect(Math.abs((await top()) - before)).toBeLessThan(2);
 
   const total = Number(await page.locator('[data-count=all]').textContent());
   await expect(page.locator('#status')).toHaveText(`共 ${total} 个图标`);
