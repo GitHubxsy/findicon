@@ -583,13 +583,14 @@ button {
 .swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .swatch {
   position: relative;
-  width: 24px;
-  height: 24px;
+  flex: none;
+  width: 22px;
+  height: 22px;
   padding: 0;
   background: var(--swatch, #fff);
   border: 1px solid rgb(0 0 0 / 0.18);
@@ -633,7 +634,7 @@ button {
 }
 
 .similar {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .similar .muted {
@@ -721,8 +722,17 @@ button {
   display: none;
 }
 
-.dialog-actions + .dialog-actions {
-  margin-top: 8px;
+.colors.export .filters button {
+  padding: 4px 16px;
+}
+
+.colors.export .select {
+  height: 32px;
+}
+
+.similar {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .select {

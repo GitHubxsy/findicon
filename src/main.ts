@@ -12,6 +12,7 @@ interface IconIndex {
 
 type SourceFilter = 'all' | IconSource;
 type View = 'all' | 'favorites' | 'recent';
+type Format = 'svg' | 'png';
 
 const BATCH = 240;
 const SIMILAR_LIMIT = 12;
@@ -61,6 +62,8 @@ const storage = {
 const favorites = new Set(storage.load('favorites'));
 let recent = storage.load('recent');
 let view: View = 'all';
+/** 导出格式，对「复制」和「下载」都生效，记在浏览器里 */
+let format: Format = storage.load('format')[0] === 'png' ? 'png' : 'svg';
 
 let icons: IconRecord[] = [];
 let haystacks: string[] = [];
@@ -198,7 +201,9 @@ function renderColor() {
   const preview = $('#detail-preview');
   preview.innerHTML = coloredSvg(selected);
   preview.classList.toggle('dark', color !== null && isLight(color));
-  $('#color-value').textContent = color ?? '原色';
+  // 色值只在选了颜色时显示，原色时不占位置
+  $('#color-value').textContent = color ?? '';
+  $('#color-value').hidden = color === null;
   for (const swatch of document.querySelectorAll<HTMLElement>('#swatches .swatch')) {
     swatch.setAttribute('aria-pressed', String((swatch.dataset.color || null) === color));
   }
@@ -289,6 +294,16 @@ function showSimilar(candidates: SketchMatch[]) {
       return `<button class="similar-cell" type="button" data-index="${index}" title="${escapeHtml(title)}" aria-label="${escapeHtml(icon.name)}">${icon.svg}</button>`;
     })
     .join('');
+}
+
+function renderFormat() {
+  for (const button of document.querySelectorAll<HTMLElement>('[data-format]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.format === format));
+  }
+  $('#png-size').hidden = format === 'svg';
+  $('#format-hint').textContent = format === 'svg' ? '矢量，放大不模糊' : '透明背景';
+  $('#copy').textContent = format === 'svg' ? '复制 SVG 代码' : '复制图片';
+  $('#download').textContent = format === 'svg' ? '下载 SVG' : '下载 PNG';
 }
 
 function openDetail(icon: IconRecord) {
@@ -437,10 +452,20 @@ function bindEvents() {
   $('#detail-meta').addEventListener('click', (event) => {
     (event.target as Element).closest('.one-line')?.classList.toggle('expanded');
   });
-  $('#copy').addEventListener('click', () => selected && void copySvg(selected));
-  $('#download').addEventListener('click', () => selected && downloadSvg(selected));
-  $('#copy-png').addEventListener('click', () => selected && void copyPng(selected));
-  $('#download-png').addEventListener('click', () => selected && void downloadPng(selected));
+  $('#copy').addEventListener('click', () => {
+    if (selected) void (format === 'svg' ? copySvg(selected) : copyPng(selected));
+  });
+  $('#download').addEventListener('click', () => {
+    if (selected) format === 'svg' ? downloadSvg(selected) : void downloadPng(selected);
+  });
+  for (const button of document.querySelectorAll<HTMLElement>('[data-format]')) {
+    button.addEventListener('click', () => {
+      format = button.dataset.format as Format;
+      storage.save('format', [format]);
+      renderFormat();
+    });
+  }
+  renderFormat();
   $('#about-open').addEventListener('click', () => about.showModal());
 
   for (const dialog of [detail, about]) {
