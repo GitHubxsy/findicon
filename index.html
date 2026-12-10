@@ -87,14 +87,10 @@
       <div class="colors">
         <span class="colors-label">颜色</span>
         <div id="swatches" class="swatches" role="group" aria-label="选择颜色"></div>
-        <label class="swatch custom" title="自定义颜色">
+        <label class="swatch custom" title="自定义颜色（也可以直接粘贴色值，如 #1A73E8）">
           <input id="color-input" type="color" value="#4f46e5" aria-label="自定义颜色" />
         </label>
-      </div>
-      <div class="colors">
-        <span class="colors-label">色值</span>
-        <input id="color-hex" class="hex" type="text" maxlength="24" placeholder="#色值" title="输入或粘贴色值，例如 #1A73E8 或 rgb(26, 115, 232)" aria-label="色值，可以粘贴品牌色" autocomplete="off" spellcheck="false" />
-        <div id="recent-colors" class="swatches" role="group" aria-label="最近用过的颜色"></div>
+        <div id="recent-colors" class="swatches recent" role="group" aria-label="最近用过的颜色"></div>
       </div>
       <div class="colors export">
         <span class="colors-label">格式</span>

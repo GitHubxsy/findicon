@@ -139,41 +139,40 @@ test('关于页有五个图标库的许可证全文', async ({ page }) => {
 });
 
 test('颜色：可以粘贴色值，用过的自选颜色会记住', async ({ page }) => {
+  const paste = (text: string) =>
+    page.evaluate((value) => {
+      const data = new DataTransfer();
+      data.setData('text', value);
+      document.querySelector('#detail')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+  const stroke = page.locator('#detail-preview svg');
+
   await openApp(page);
   await openIcon(page, 'download');
   await expect(page.locator('#recent-colors .swatch')).toHaveCount(0);
 
-  // 不带 # 的大写色值、rgb() 写法都认
-  await page.fill('#color-hex', 'rgb(26, 115, 232)');
-  await expect(page.locator('#detail-preview svg')).toHaveAttribute('stroke', '#1a73e8');
-  await page.fill('#color-hex', 'E91E63');
-  await expect(page.locator('#detail-preview svg')).toHaveAttribute('stroke', '#e91e63');
-  // 认不出来的不生效，输入框标红
-  await page.fill('#color-hex', '#12');
-  await expect(page.locator('#color-hex')).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.locator('#detail-preview svg')).toHaveAttribute('stroke', '#e91e63');
-
-  await page.fill('#color-hex', '#E91E63');
-  await page.press('#color-hex', 'Enter');
-  await expect(page.locator('#color-hex')).toHaveValue('#e91e63');
-  await expect(page.locator('#recent-colors .swatch')).toHaveCount(1);
-
-  // 预设色不进「最近」；复制时用的自选颜色会记住
-  await page.click('.swatch[data-color="#ef4444"]');
-  await page.fill('#color-hex', '1a73e8');
-  await page.click('[data-format=svg]');
-  await page.click('#copy');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('stroke="#1a73e8"');
+  // 不带 # 的大写色值、rgb() 写法都认；认不出来的不生效
+  await paste('rgb(26, 115, 232)');
+  await expect(stroke).toHaveAttribute('stroke', '#1a73e8');
+  await paste(' E91E63 ');
+  await expect(stroke).toHaveAttribute('stroke', '#e91e63');
+  await paste('hello');
+  await expect(stroke).toHaveAttribute('stroke', '#e91e63');
   await expect(page.locator('#recent-colors .swatch')).toHaveCount(2);
 
-  // 刷新后还在，点一下就能用；清空输入框回到原色
+  // 预设色不进「最近」
+  await page.click('.swatch[data-color="#ef4444"]');
+  await page.click('[data-format=svg]');
+  await page.click('#copy');
+  await expect(page.locator('#recent-colors .swatch')).toHaveCount(2);
+
+  // 刷新后还在，点一下就能用
   await page.reload();
   await openApp(page);
   await openIcon(page, 'heart');
   await expect(page.locator('#recent-colors .swatch')).toHaveCount(2);
-  await page.click('#recent-colors .swatch[data-color="#e91e63"]');
-  await expect(page.locator('#detail-preview svg')).toHaveAttribute('stroke', '#e91e63');
-  await expect(page.locator('#color-hex')).toHaveValue('#e91e63');
-  await page.fill('#color-hex', '');
-  await expect(page.locator('#detail-preview svg')).toHaveAttribute('stroke', 'currentColor');
+  await page.click('#recent-colors .swatch[data-color="#1a73e8"]');
+  await expect(stroke).toHaveAttribute('stroke', '#1a73e8');
+  await page.click('#copy');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('stroke="#1a73e8"');
 });

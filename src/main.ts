@@ -267,12 +267,6 @@ function renderColor() {
   const preview = $('#detail-preview');
   preview.innerHTML = coloredSvg(selected);
   preview.classList.toggle('dark', color !== null && isLight(color));
-  // 正在输入色值时不改写输入框
-  const hex = $<HTMLInputElement>('#color-hex');
-  if (document.activeElement !== hex) {
-    hex.value = color ?? '';
-    hex.removeAttribute('aria-invalid');
-  }
   $('#recent-colors').innerHTML = recentColors
     .map((value) => `<button class="swatch" type="button" data-color="${value}" title="${value}" aria-label="${value}" aria-pressed="false" style="--swatch:${value}"></button>`)
     .join('');
@@ -550,17 +544,14 @@ function bindEvents() {
   });
   $('#color-input').addEventListener('change', rememberColor);
 
-  // 输入或粘贴色值：认得出来就立刻生效，清空则回到原色
-  const hex = $<HTMLInputElement>('#color-hex');
-  hex.addEventListener('input', () => {
-    const parsed = parseColor(hex.value);
-    hex.setAttribute('aria-invalid', String(hex.value.trim() !== '' && !parsed));
-    if (parsed || !hex.value.trim()) setColor(parsed);
-  });
-  hex.addEventListener('change', () => {
-    if (parseColor(hex.value)) rememberColor();
-    hex.blur();
-    renderColor();
+  // 详情打开时直接粘贴色值（#1A73E8、1a73e8、rgb(26, 115, 232)）就能换成那个颜色
+  detail.addEventListener('paste', (event) => {
+    const parsed = parseColor(event.clipboardData?.getData('text') ?? '');
+    if (!parsed) return;
+    event.preventDefault();
+    setColor(parsed);
+    rememberColor();
+    showToast(`已换成 ${parsed}`);
   });
 
   $('#similar-find').addEventListener('click', findSimilar);
