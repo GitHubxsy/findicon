@@ -122,9 +122,18 @@ const sketch = new SketchSearch(DATA_URL, DATA_VERSION, DATA_CHUNKS, {
 
 const pad = new DrawPad($<HTMLCanvasElement>('#pad'), () => {
   $('#pad-hint').hidden = pad.strokes.length > 0;
-  $<HTMLButtonElement>('#undo').disabled = $<HTMLButtonElement>('#clear').disabled = pad.strokes.length === 0;
+  const blank = pad.strokes.length === 0;
+  $<HTMLButtonElement>('#undo').disabled = !pad.canUndo;
+  $<HTMLButtonElement>('#clear').disabled = $<HTMLButtonElement>('#eraser').disabled = blank;
+  // 没东西可擦了就回到画笔
+  if (blank && pad.erasing) setEraser(false);
   update();
 });
+
+function setEraser(on: boolean) {
+  pad.setEraser(on);
+  $('#eraser').setAttribute('aria-pressed', String(on));
+}
 
 function showToast(message: string) {
   // 弹窗打开时提示要放进弹窗里，否则会被弹窗的遮罩盖在下面
@@ -496,6 +505,7 @@ function bindEvents() {
   fitInput.addEventListener('change', update);
   $('#undo').addEventListener('click', () => pad.undo());
   $('#clear').addEventListener('click', () => pad.clear());
+  $('#eraser').addEventListener('click', () => setEraser(!pad.erasing));
 
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-source]')) {
     button.addEventListener('click', () => {

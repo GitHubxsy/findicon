@@ -236,6 +236,10 @@ button {
   pointer-events: none;
 }
 
+.pad canvas.erasing {
+  cursor: cell;
+}
+
 .pad-actions {
   display: flex;
   flex-wrap: wrap;

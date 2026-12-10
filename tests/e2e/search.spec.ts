@@ -92,3 +92,48 @@ test('手绘搜索可以和来源筛选、关键词、关闭自动适配一起�
   await expect(page.locator('#status')).toContainText('手绘匹配');
   await expect.poll(() => page.locator('.cell').count()).toBe(60);
 });
+
+test('橡皮擦：擦掉画错的一段，可以撤销；擦光后自动回到画笔', async ({ page }) => {
+  await openApp(page);
+  await waitForSketch(page);
+  const box = (await page.locator('#pad').boundingBox())!;
+  const drag = async (from: number[], to: number[]) => {
+    await page.mouse.move(box.x + from[0] * box.width, box.y + from[1] * box.height);
+    await page.mouse.down();
+    await page.mouse.move(box.x + to[0] * box.width, box.y + to[1] * box.height, { steps: 8 });
+    await page.mouse.up();
+  };
+  await expect(page.locator('#eraser')).toBeDisabled();
+
+  // 画一个加号，再把横线的两头擦掉，只剩一条竖线
+  await drag([0.5, 0.2], [0.5, 0.8]);
+  await drag([0.2, 0.5], [0.8, 0.5]);
+  await expect.poll(() => names(page, 3)).toContain('plus');
+  await page.click('#eraser');
+  await expect(page.locator('#eraser')).toHaveAttribute('aria-pressed', 'true');
+  await drag([0.15, 0.5], [0.44, 0.5]);
+  await drag([0.56, 0.5], [0.85, 0.5]);
+  await expect.poll(() => names(page, 6)).toContain('minus-vertical');
+
+  // 在空白处拖动什么也没擦到，不算一步；撤销两次回到加号
+  await drag([0.9, 0.1], [0.9, 0.9]);
+  await page.click('#undo');
+  await page.click('#undo');
+  await expect.poll(() => names(page, 3)).toContain('plus');
+
+  // 全部擦光：回到图标列表，橡皮自动关掉；撤销能找回来
+  await drag([0.5, 0.15], [0.5, 0.85]);
+  await drag([0.15, 0.5], [0.85, 0.5]);
+  await expect(page.locator('#status')).toContainText('共 ');
+  await expect(page.locator('#pad-hint')).toBeVisible();
+  await expect(page.locator('#eraser')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#eraser')).toBeDisabled();
+  await page.click('#undo');
+  await expect(page.locator('#status')).toContainText('手绘匹配');
+
+  // 清空也可以撤销
+  await page.click('#clear');
+  await expect(page.locator('#status')).toContainText('共 ');
+  await page.click('#undo');
+  await expect(page.locator('#status')).toContainText('手绘匹配');
+});
