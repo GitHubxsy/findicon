@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="findicon：按关键词或手绘形状查找 Lucide 图标和自有图标" />
+    <meta name="description" content="findicon：按关键词或手绘形状查找 Lucide、Tabler 图标和自有图标" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <title>findicon · 搜图标，也可以画出来找</title>
@@ -21,6 +21,7 @@
       <div class="filters" role="group" aria-label="按来源筛选">
         <button type="button" data-source="all" aria-pressed="true">全部 <span data-count="all"></span></button>
         <button type="button" data-source="lucide" aria-pressed="false">Lucide <span data-count="lucide"></span></button>
+        <button type="button" data-source="tabler" aria-pressed="false">Tabler <span data-count="tabler"></span></button>
         <button type="button" data-source="custom" aria-pressed="false">自有图标 <span data-count="custom"></span></button>
       </div>
       <div class="chips" role="group" aria-label="我的图标">
@@ -56,7 +57,7 @@
 
     <footer class="footer">
       <p>
-        图标包含 <a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>（ISC License，© Lucide Icons and Contributors；其中源自 Feather 的图标按 MIT License，© Cole Bemis）和自有图标。
+        图标包含 <a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>（ISC License，© Lucide Icons and Contributors；其中源自 Feather 的图标按 MIT License，© Cole Bemis）、<a href="https://tabler.io/icons" target="_blank" rel="noreferrer">Tabler Icons</a>（MIT License，© Paweł Kuna）和自有图标。
         <button id="about-open" class="link" type="button">关于与许可证</button>
       </p>
     </footer>
@@ -114,9 +115,8 @@
       <p>
         手绘匹配的思路参考了 Lucide 官方站点的公开实现（lucide-icons/lucide PR #5394，ISC License）。
       </p>
-      <h3>Lucide 图标许可证</h3>
-      <p>Lucide 图标按 ISC License 授权；其中源自 Feather 的图标仍按 MIT License 授权。每个图标适用哪一种，点开图标可以看到。以下为随 <span id="lucide-version"></span> 分发的许可证全文：</p>
-      <pre id="lucide-license" class="license"></pre>
+      <p>开源图标来自 Lucide 和 Tabler Icons。Lucide 按 ISC License 授权，其中源自 Feather 的图标仍按 MIT License 授权；Tabler Icons 按 MIT License 授权。每个图标适用哪一种，点开图标可以看到。以下是随图标数据分发的许可证全文。</p>
+      <div id="licenses"></div>
       <h3>自有图标</h3>
       <p>来自 <code>icons/custom/</code> 的图标按各自 JSON 里的 <code>license</code> 字段授权。文件名以 <code>sample-</code> 开头的是占位示例，不是真实的自有图标。</p>
     </dialog>

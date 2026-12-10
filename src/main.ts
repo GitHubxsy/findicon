@@ -5,8 +5,15 @@ import { isLight, recolor } from './recolor';
 import { SketchSearch } from './sketch/client';
 import type { IconRecord, IconSource, SketchMatch } from './types';
 
+interface Library {
+  name: string;
+  url: string;
+  version: string;
+  license: string;
+}
+
 interface IconIndex {
-  lucide: { version: string; license: string };
+  libraries: Record<string, Library>;
   icons: IconRecord[];
 }
 
@@ -26,8 +33,9 @@ const PALETTE: (string | null)[] = [null, '#18181b', '#71717a', '#ef4444', '#f97
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+const SOURCE_LABEL = { lucide: 'Lucide', tabler: 'Tabler', custom: '自有图标' };
 const sourceLabel = (icon: IconRecord) =>
-  icon.source === 'lucide' ? 'Lucide' : icon.sample ? '自有图标（示例）' : '自有图标';
+  icon.sample ? '自有图标（示例）' : SOURCE_LABEL[icon.source];
 
 const grid = $('#grid');
 const more = $('#more');
@@ -217,7 +225,7 @@ function setColor(next: string | null) {
 }
 
 /** 名称里的单词，用来判断两个图标是不是同一类东西 */
-const nameWords = (icon: IconRecord) => (icon.source === 'lucide' ? icon.name.split('-') : []);
+const nameWords = (icon: IconRecord) => (icon.source === 'custom' ? [] : icon.name.split('-'));
 
 /**
  * 相似图标的排序：以形状差异分为主，名称有相同单词、标签有重合的再往前提。
@@ -495,8 +503,14 @@ async function start() {
     label.textContent = String(count(label.dataset.count as SourceFilter));
   }
   renderCounts();
-  $('#lucide-version').textContent = `lucide-static v${index.lucide.version}`;
-  $('#lucide-license').textContent = index.lucide.license;
+  $('#licenses').innerHTML = Object.values(index.libraries)
+    .map(
+      (library) =>
+        `<h3>${escapeHtml(library.name)} 许可证</h3>` +
+        `<p class="muted">版本 ${escapeHtml(library.version)} · <a href="${escapeHtml(library.url)}" target="_blank" rel="noreferrer">${escapeHtml(library.url)}</a></p>` +
+        `<pre class="license">${escapeHtml(library.license)}</pre>`,
+    )
+    .join('');
 
   update();
 

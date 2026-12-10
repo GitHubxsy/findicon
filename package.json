@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tabler/icons": "3.56.0",
     "lucide-static": "1.88.0"
   },
   "devDependencies": {

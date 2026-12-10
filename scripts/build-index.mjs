@@ -1,5 +1,5 @@
 // 生成统一的图标索引 public/data/icons.json。
-// 来源：lucide-static（官方图标数据）+ icons/custom/（自有图标）。
+// 来源：lucide-static、@tabler/icons（官方图标数据）+ icons/custom/（自有图标）。
 // 运行方式：pnpm index；pnpm dev / pnpm build 启动时也会自动执行。
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LUCIDE_DIR = join(ROOT, 'node_modules/lucide-static');
+const TABLER_DIR = join(ROOT, 'node_modules/@tabler/icons');
 export const CUSTOM_DIR = join(ROOT, 'icons/custom');
 const OUTPUT = join(ROOT, 'public/data/icons.json');
 
@@ -51,16 +52,15 @@ function nodeToPath([tag, a]) {
   }
 }
 
+// 开源图标库只有英文名和英文标签。这里按中文词表（英文词 → 中文搜索词）补上中文标签
+const zh = readJson(join(ROOT, 'data/icon-zh.json'));
+const chinese = (words) => [...new Set(words.flatMap((word) => zh[word.toLowerCase()] ?? []))];
+
 function readLucide() {
   const nodes = readJson(join(LUCIDE_DIR, 'icon-nodes.json'));
   const tags = readJson(join(LUCIDE_DIR, 'tags.json'));
   const { categories } = readJson(join(ROOT, 'data/lucide-categories.json'));
   const license = readFileSync(join(LUCIDE_DIR, 'LICENSE'), 'utf8');
-
-  // Lucide 官方只有英文标签。这里按中文词表（英文词 → 中文搜索词）给每个图标补上中文标签，
-  // 来源是图标名里的每个单词、整个名字、原有标签和分类
-  const zh = readJson(join(ROOT, 'data/lucide-zh.json'));
-  const chinese = (words) => [...new Set(words.flatMap((word) => zh[word.toLowerCase()] ?? []))];
 
   // lucide-static 的 icons/ 里除了正式图标还有旧名字（别名）文件，按内容归并回正式图标
   const canonical = new Map();
@@ -100,7 +100,48 @@ function readLucide() {
       sketchPaths: nodes[name].map(nodeToPath).filter(Boolean),
     };
   });
-  return { version, license, icons };
+  return { name: 'Lucide', url: 'https://lucide.dev', version, license, icons };
+}
+
+function readTabler() {
+  const meta = readJson(join(TABLER_DIR, 'icons.json'));
+  const nodes = {
+    outline: readJson(join(TABLER_DIR, 'tabler-nodes-outline.json')),
+    filled: readJson(join(TABLER_DIR, 'tabler-nodes-filled.json')),
+  };
+  const { version } = readJson(join(TABLER_DIR, 'package.json'));
+  const license = readFileSync(join(TABLER_DIR, 'LICENSE'), 'utf8');
+  // 每个 Tabler 图标开头都有一个看不见的 24×24 占位框，去掉
+  const frame = /<path stroke="none" d="M0 0h24v24H0z" fill="none" ?\/>/;
+
+  const icons = Object.values(meta).flatMap((icon) =>
+    // 同一个图标可能有线性（outline）和填充（filled）两种，各算一条记录
+    Object.keys(icon.styles ?? {}).flatMap((variant) => {
+      const file = join(TABLER_DIR, 'icons', variant, `${icon.name}.svg`);
+      if (!existsSync(file)) return [];
+      const filled = variant === 'filled';
+      const name = filled ? `${icon.name}-filled` : icon.name;
+      const englishTags = (icon.tags ?? []).map(String);
+      const categories = icon.category ? [icon.category] : [];
+      return {
+        id: `tabler:${name}`,
+        source: 'tabler',
+        name,
+        tags: [...new Set([...englishTags, ...chinese([...englishTags, ...categories])])],
+        nameZh: chinese([icon.name, ...name.split('-')]),
+        categories,
+        svg: compact(readFileSync(file, 'utf8').replace(frame, '')),
+        license: 'MIT',
+        style: filled ? 'fill' : 'stroke',
+        // 手绘索引用：线性图标描中心线，填充图标先涂实再取轮廓
+        [filled ? 'sketchFills' : 'sketchPaths']: (nodes[variant][icon.name] ?? [])
+          .filter(([, attributes]) => attributes.fill !== 'none')
+          .map(nodeToPath)
+          .filter(Boolean),
+      };
+    }),
+  );
+  return { name: 'Tabler Icons', url: 'https://tabler.io/icons', version, license, icons };
 }
 
 function sanitize(svg) {
@@ -165,11 +206,18 @@ function readCustom() {
 export function buildIndex() {
   const custom = readCustom();
   const { icons: lucide, ...lucideInfo } = readLucide();
+  const { icons: tabler, ...tablerInfo } = readTabler();
   mkdirSync(dirname(OUTPUT), { recursive: true });
   // 自有图标排在前面，方便在「全部」里一眼看到
-  writeFileSync(OUTPUT, JSON.stringify({ lucide: lucideInfo, icons: [...custom, ...lucide] }));
+  writeFileSync(
+    OUTPUT,
+    JSON.stringify({
+      libraries: { lucide: lucideInfo, tabler: tablerInfo },
+      icons: [...custom, ...lucide, ...tabler],
+    }),
+  );
   console.log(
-    `[findicon] 图标索引已生成：Lucide ${lucide.length} 个，自有 ${custom.length} 个` +
+    `[findicon] 图标索引已生成：Lucide ${lucide.length} 个，Tabler ${tabler.length} 个，自有 ${custom.length} 个` +
       `（其中示例 ${custom.filter((icon) => icon.sample).length} 个）`,
   );
 }

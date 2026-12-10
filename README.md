@@ -6,7 +6,7 @@
 
 在线使用：https://githubxsy.github.io/findicon/
 
-图标有两类：[Lucide](https://lucide.dev) 开源图标（2181 个）和放在 `icons/custom/` 里的自有图标。所有搜索都在浏览器里完成，不调用外部接口，不需要任何密钥。
+图标有三类：[Lucide](https://lucide.dev)（2181 个）和 [Tabler Icons](https://tabler.io/icons)（6916 个，含线性和填充两种风格）两个开源图标库，以及放在 `icons/custom/` 里的自有图标。所有搜索都在浏览器里完成，不调用外部接口，不需要任何密钥。
 
 ## 使用场景
 
@@ -33,7 +33,7 @@
 | --- | --- |
 | 关键词搜索 | 匹配名称、标签、分类，支持中文和英文，不区分大小写；多个词用空格分开，需同时命中 |
 | 手绘搜索 | 在手绘框里画形状找相似图标；「自动适配」开启时不在意画的位置和大小 |
-| 来源筛选 | 全部 / Lucide / 自有图标，可以和关键词、手绘同时使用 |
+| 来源筛选 | 全部 / Lucide / Tabler / 自有图标，可以和关键词、手绘同时使用 |
 | 修改颜色 | 预设色或自定义颜色，对预览、复制、下载（SVG 和 PNG）都生效；多色图标会统一成一种颜色 |
 | 复制 / 下载 | 先选格式再点「复制」或「下载」。SVG：复制代码或下载 `.svg` 文件；PNG：透明背景，可选 128 / 256 / 512 / 1024 像素。选过的格式会记住 |
 | 相似图标 | 点开图标后点「查找相似图标」，列出 12 个形状相近的图标（不同朝向的也算），点一下直接切换 |
@@ -58,6 +58,8 @@ pnpm dev
 | `pnpm build` | 构建到 `dist/`（纯静态文件，可直接部署） |
 | `pnpm index` | 手动重新生成图标索引 |
 | `pnpm fetch:lucide-meta` | 升级 `lucide-static` 后，重新拉取 Lucide 的分类数据 |
+
+开源图标数据来自 npm 包 `lucide-static` 和 `@tabler/icons`，升级图标库只需升级对应的包。
 
 推送到 `main` 分支后，GitHub Actions 会自动构建并发布到 GitHub Pages。
 
@@ -99,10 +101,11 @@ SVG 是填充还是描边风格、`viewBox` 多大都可以，关键词搜索和
 
 ## 中文搜索词表
 
-Lucide 官方只有英文名和英文标签，中文搜索靠仓库里的词表 `data/lucide-zh.json`（约 2500 个英文词，各对应 1～3 个中文词）。某个词搜不到或译得不好时，直接改这个文件（格式 `"英文词": ["中文一", "中文二"]`），重新生成索引即可。
+Lucide 和 Tabler 官方只有英文名和英文标签，中文搜索靠仓库里的词表 `data/icon-zh.json`（约 4400 个英文词，各对应 1～3 个中文词）。某个词搜不到或译得不好时，直接改这个文件（格式 `"英文词": ["中文一", "中文二"]`），重新生成索引即可。
 
 ## 许可证说明
 
 - **Lucide 图标**按 ISC License 授权，© Lucide Icons and Contributors。其中源自 Feather 的图标仍按 MIT License 授权，© 2013-present Cole Bemis。点开图标可以看到它适用哪一种；许可证全文在页面页脚的「关于与许可证」里，也在 `node_modules/lucide-static/LICENSE`。复制或下载的 Lucide SVG 保留了文件头的许可证注释。
+- **Tabler Icons** 按 MIT License 授权，© 2020-2026 Paweł Kuna。许可证全文同样在「关于与许可证」里，也在 `node_modules/@tabler/icons/LICENSE`。
 - **手绘搜索**的思路参考了 Lucide 官方站点的公开实现（[lucide-icons/lucide PR #5394](https://github.com/lucide-icons/lucide/pull/5394)，ISC License）。
 - **自有图标**按各自 JSON 里的 `license` 字段授权。

@@ -37,6 +37,20 @@ function sampleOutlines(sources: SketchSource[]) {
       for (let pixel = 0; pixel < RASTER_SIZE * RASTER_SIZE; pixel++) {
         if (data[pixel * 4 + 3] >= 128) points.push([pixel % RASTER_SIZE, Math.floor(pixel / RASTER_SIZE)]);
       }
+    } else if ('fills' in source) {
+      // 24×24 的填充图标：直接在 Worker 里涂实，再转成细线
+      context.clearRect(0, 0, 24, 24);
+      for (const path of source.fills) context.fill(new Path2D(path));
+      const { data } = context.getImageData(0, 0, RASTER_SIZE, RASTER_SIZE);
+      const mask = new Uint8Array(RASTER_SIZE * RASTER_SIZE);
+      for (let pixel = 0; pixel < mask.length; pixel++) mask[pixel] = Number(data[pixel * 4 + 3] >= 128);
+      // 贴边的像素清掉，细化和取轮廓都需要一圈空白
+      for (let i = 0; i < RASTER_SIZE; i++) {
+        mask[i] = mask[mask.length - 1 - i] = mask[i * RASTER_SIZE] = mask[i * RASTER_SIZE + RASTER_SIZE - 1] = 0;
+      }
+      for (const pixel of traceOutline(mask, RASTER_SIZE)) {
+        points.push([pixel % RASTER_SIZE, Math.floor(pixel / RASTER_SIZE)]);
+      }
     } else {
       const { mask, left, top, scale, padX, padY } = source.raster;
       for (const pixel of traceOutline(mask, RASTER_SIZE)) {

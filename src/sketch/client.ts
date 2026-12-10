@@ -52,6 +52,7 @@ export class SketchSearch {
     const sources = await Promise.all(
       icons.map(async (icon): Promise<SketchSource> => {
         if (icon.sketchPaths) return { paths: icon.sketchPaths };
+        if (icon.sketchFills) return { fills: icon.sketchFills };
         try {
           const raster = await rasterizeSvg(icon.svg);
           return raster && { raster };

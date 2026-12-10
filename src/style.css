@@ -161,6 +161,7 @@ button {
 }
 
 .filters button {
+  white-space: nowrap;
   padding: 5px 14px;
   border: 0;
   border-radius: 999px;
@@ -512,6 +513,17 @@ button {
 
   .toolbar {
     padding: 12px 12px 0;
+  }
+
+  /* 来源多了一行放不下时可以左右滑动 */
+  .toolbar .filters {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .toolbar .filters button {
+    padding: 5px 10px;
   }
 
   .layout {

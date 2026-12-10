@@ -1,4 +1,4 @@
-export type IconSource = 'lucide' | 'custom';
+export type IconSource = 'lucide' | 'tabler' | 'custom';
 export type IconStyle = 'stroke' | 'fill';
 export type Point = [number, number];
 
@@ -14,10 +14,12 @@ export interface IconRecord {
   style: IconStyle;
   /** 仅自有图标：文件名以 sample- 开头的占位示例 */
   sample?: boolean;
-  /** 仅 Lucide：由图标名译出的中文词（官方只有英文名） */
+  /** 仅开源图标库：由图标名译出的中文词（官方只有英文名） */
   nameZh?: string[];
-  /** 仅 Lucide：每个图形元素的 path 数据，用于手绘索引 */
+  /** 仅线性的开源图标：每个图形元素的 path 数据，用于手绘索引 */
   sketchPaths?: string[];
+  /** 仅填充的开源图标：每个图形元素的 path 数据，手绘索引时涂实后取轮廓 */
+  sketchFills?: string[];
 }
 
 /** 自有图标在主线程栅格化后的结果，交给 Worker 提取轮廓 */
@@ -31,7 +33,7 @@ export interface RasterMask {
   padY: number;
 }
 
-export type SketchSource = { paths: string[] } | { raster: RasterMask } | null;
+export type SketchSource = { paths: string[] } | { fills: string[] } | { raster: RasterMask } | null;
 
 export interface SketchMatch {
   index: number;
