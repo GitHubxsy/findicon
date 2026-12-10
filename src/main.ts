@@ -3,7 +3,7 @@ import { cellHtml, escapeHtml, sourceLabel } from './cell.ts';
 import { loadIcons, type Library } from './data.ts';
 import { DrawPad, FRAME } from './draw-pad.ts';
 import { renderPng } from './export-png.ts';
-import { isLight, recolor } from './recolor.ts';
+import { isLight, parseColor, recolor } from './recolor.ts';
 import { SketchSearch } from './sketch/client.ts';
 import type { IconRecord, IconSource, SearchTiming, SketchMatch } from './types.ts';
 
@@ -14,6 +14,7 @@ type Format = 'svg' | 'png';
 const BATCH = 240;
 const SIMILAR_LIMIT = 12;
 const RECENT_LIMIT = 30;
+const RECENT_COLORS = 8;
 /** 先按形状取这么多候选，再结合名称和标签重排 */
 const SIMILAR_POOL = 80;
 const STYLE_LABEL = { stroke: '线性（描边）', fill: '填充' };
@@ -61,6 +62,8 @@ const storage = {
 
 const favorites = new Set(storage.load('favorites'));
 let recent = storage.load('recent');
+/** 最近用过的自选颜色（预设色不记），最近的在前 */
+let recentColors = storage.load('colors').filter((value) => /^#[0-9a-f]{6}$/.test(value));
 let view: View = 'all';
 /** 导出格式，对「复制」和「下载」都生效，记在浏览器里 */
 let format: Format = storage.load('format')[0] === 'png' ? 'png' : 'svg';
@@ -264,18 +267,32 @@ function renderColor() {
   const preview = $('#detail-preview');
   preview.innerHTML = coloredSvg(selected);
   preview.classList.toggle('dark', color !== null && isLight(color));
-  // 色值只在选了颜色时显示，原色时不占位置
-  $('#color-value').textContent = color ?? '';
-  $('#color-value').hidden = color === null;
-  for (const swatch of document.querySelectorAll<HTMLElement>('#swatches .swatch')) {
+  // 正在输入色值时不改写输入框
+  const hex = $<HTMLInputElement>('#color-hex');
+  if (document.activeElement !== hex) {
+    hex.value = color ?? '';
+    hex.removeAttribute('aria-invalid');
+  }
+  $('#recent-colors').innerHTML = recentColors
+    .map((value) => `<button class="swatch" type="button" data-color="${value}" title="${value}" aria-label="${value}" aria-pressed="false" style="--swatch:${value}"></button>`)
+    .join('');
+  for (const swatch of document.querySelectorAll<HTMLElement>('.swatch[data-color]')) {
     swatch.setAttribute('aria-pressed', String((swatch.dataset.color || null) === color));
   }
-  $('.swatch.custom').classList.toggle('active', color !== null && !PALETTE.includes(color));
+  $('.swatch.custom').classList.toggle('active', color !== null && !PALETTE.includes(color) && !recentColors.includes(color));
   if (color) $<HTMLInputElement>('#color-input').value = color;
 }
 
 function setColor(next: string | null) {
   color = next;
+  renderColor();
+}
+
+/** 记下一个自选颜色。只在选定之后记（拖动取色器的过程中不记） */
+function rememberColor() {
+  if (!color || PALETTE.includes(color) || recentColors[0] === color) return;
+  recentColors = [color, ...recentColors.filter((value) => value !== color)].slice(0, RECENT_COLORS);
+  storage.save('colors', recentColors);
   renderColor();
 }
 
@@ -332,6 +349,7 @@ function toggleFavorite(icon: IconRecord) {
 
 /** 复制或下载过才算「使用」，只是点开看不算 */
 function markUsed(icon: IconRecord) {
+  rememberColor();
   recent = [icon.id, ...recent.filter((id) => id !== icon.id)].slice(0, RECENT_LIMIT);
   storage.save('recent', recent);
   renderCounts();
@@ -523,8 +541,26 @@ function bindEvents() {
     const swatch = (event.target as Element).closest<HTMLElement>('.swatch');
     if (swatch) setColor(swatch.dataset.color || null);
   });
+  $('#recent-colors').addEventListener('click', (event) => {
+    const swatch = (event.target as Element).closest<HTMLElement>('.swatch');
+    if (swatch) setColor(swatch.dataset.color || null);
+  });
   $<HTMLInputElement>('#color-input').addEventListener('input', (event) => {
     setColor((event.target as HTMLInputElement).value);
+  });
+  $('#color-input').addEventListener('change', rememberColor);
+
+  // 输入或粘贴色值：认得出来就立刻生效，清空则回到原色
+  const hex = $<HTMLInputElement>('#color-hex');
+  hex.addEventListener('input', () => {
+    const parsed = parseColor(hex.value);
+    hex.setAttribute('aria-invalid', String(hex.value.trim() !== '' && !parsed));
+    if (parsed || !hex.value.trim()) setColor(parsed);
+  });
+  hex.addEventListener('change', () => {
+    if (parseColor(hex.value)) rememberColor();
+    hex.blur();
+    renderColor();
   });
 
   $('#similar-find').addEventListener('click', findSimilar);

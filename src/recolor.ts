@@ -33,6 +33,16 @@ export function recolor(svg: string, color: string | null) {
   return new XMLSerializer().serializeToString(document);
 }
 
+/** 把输入或粘贴的色值统一成 #rrggbb；认不出来返回 null。支持 #abc、1A73E8、rgb(26, 115, 232) */
+export function parseColor(text: string) {
+  const value = text.trim().toLowerCase();
+  const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/.exec(value)?.[1];
+  if (hex) return `#${hex.length === 3 ? hex.replace(/./g, '$&$&') : hex}`;
+  const rgb = /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/.exec(value);
+  if (!rgb || rgb.slice(1).some((part) => Number(part) > 255)) return null;
+  return `#${rgb.slice(1).map((part) => Number(part).toString(16).padStart(2, '0')).join('')}`;
+}
+
 /** 颜色是否浅到在浅色背景上看不清 */
 export function isLight(color: string) {
   const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
