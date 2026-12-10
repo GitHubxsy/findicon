@@ -43,24 +43,41 @@ async function prune(cache, url) {
   for (const key of assets.slice(0, Math.max(0, assets.length - MAX_ASSETS))) await cache.delete(key);
 }
 
+/** 最近一次打开页面时，后台有没有取到内容不同的新版本 */
+let pageChanged = Promise.resolve(false);
+
 async function staleWhileRevalidate(event, request) {
   const cache = await caches.open(CACHE);
   const cached = await cache.match(request);
 
-  const refresh = fetch(request)
-    .then(async (response) => {
-      if (!response.ok) return response;
-      const changed =
-        cached && request.mode === 'navigate' && (await cached.clone().text()) !== (await response.clone().text());
-      await cache.put(request, response.clone());
-      if (changed) {
-        for (const client of await self.clients.matchAll()) client.postMessage({ type: 'updated' });
-      }
-      return response;
-    })
-    .catch(() => cached);
+  // 缓存里的页面内容要现在就读出来：等它被交给浏览器之后就读不了了
+  const before = cached && request.mode === 'navigate' ? cached.clone().text() : null;
 
-  if (!cached) return refresh;
-  event.waitUntil(refresh);
+  const refresh = fetch(request).then(async (response) => {
+    if (!response.ok) return { response, changed: false };
+    const changed = before !== null && (await before) !== (await response.clone().text());
+    await cache.put(request, response.clone());
+    return { response, changed };
+  });
+  if (request.mode === 'navigate') {
+    pageChanged = refresh.then(
+      (result) => result.changed,
+      () => false,
+    );
+  }
+
+  if (!cached) return (await refresh).response;
+  event.waitUntil(refresh.catch(() => {}));
   return cached;
 }
+
+// 页面加载完后来问一声：这次打开用的是不是旧版本。是的话让它提示用户刷新。
+// （不能在取到新版本时直接通知页面：那时页面往往还没加载完，收不到。）
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'check-update') return;
+  event.waitUntil(
+    pageChanged.then((changed) => {
+      if (changed) event.source.postMessage({ type: 'updated' });
+    }),
+  );
+});

@@ -8,7 +8,10 @@
     "fetch:lucide-meta": "node scripts/fetch-lucide-meta.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "pnpm build && pnpm test:unit && pnpm test:e2e",
+    "test:unit": "node scripts/build-index.mjs && node --test \"tests/unit/*.test.mjs\"",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@tabler/icons": "3.56.0",
@@ -16,6 +19,7 @@
   },
   "devDependencies": {
     "@napi-rs/canvas": "1.2.1",
+    "@playwright/test": "1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   }

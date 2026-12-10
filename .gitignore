@@ -3,3 +3,5 @@ dist
 public/data
 .DS_Store
 *.local
+test-results
+playwright-report

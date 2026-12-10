@@ -65,7 +65,20 @@ pnpm dev
 
 图标索引和手绘索引都在构建时生成（`public/data/`）。第一次运行要给九千多个图标建手绘索引，大约多花几秒；结果按图标库版本缓存在 `node_modules/.cache/findicon/`，之后启动不受影响。
 
-推送到 `main` 分支后，GitHub Actions 会自动构建并发布到 GitHub Pages。
+推送到 `main` 分支后，GitHub Actions 会自动构建、跑测试，测试通过才发布到 GitHub Pages。
+
+## 测试
+
+```bash
+pnpm test
+```
+
+会先构建，然后跑两类测试：
+
+- **单元测试**（`tests/unit/`，`pnpm test:unit`）：检查图标索引的完整性，以及手绘匹配——画圆、箭头、下载等形状能找到对应图标，并且加速后的结果与逐个打分完全一致。
+- **端到端测试**（`tests/e2e/`，`pnpm test:e2e`）：在真实浏览器里打开构建结果，把搜索、手绘、换色、复制和下载、收藏、相似图标、断网访问、新版本提示、手机触摸都走一遍。
+
+端到端测试默认用 Playwright 自带的浏览器，第一次需要 `pnpm exec playwright install chromium`；也可以直接用本机的 Chrome：`PW_CHANNEL=chrome pnpm test:e2e`。
 
 ## 加入自有图标
 

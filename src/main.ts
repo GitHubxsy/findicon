@@ -519,6 +519,8 @@ async function start() {
       if (event.data?.type === 'updated') showToast('已有新版本，刷新页面即可更新');
     });
     void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+    // 这次如果是从缓存打开的，问一下后台有没有取到新版本
+    navigator.serviceWorker.controller?.postMessage({ type: 'check-update' });
   }
 }
 

@@ -493,7 +493,7 @@ function rank(
 }
 
 /** 小幅旋转和不同纵向比例的草图变体，各带一点惩罚分 */
-function sketchVariants(strokes: Point[][], fit: boolean, frame: number) {
+export function sketchVariants(strokes: Point[][], fit: boolean, frame: number) {
   const variants: Variant[] = [];
   // 自动适配时绕哪里转都一样；保留位置时绕画框中心转，且不改比例
   const center = fit ? 0 : frame / 2;
