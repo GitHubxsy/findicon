@@ -44,14 +44,43 @@ test('Phosphor：六种粗细都能搜到，中文和粗细可以一起搜', asy
 
   await page.click('[data-source=phosphor]');
   await page.fill('#query', 'heart');
-  const found = await names(page, 12);
+  // 列表里每个图标只出现一次（常规），其他粗细点开后切换
+  const found = await names(page, 60);
   expect(found[0]).toBe('heart');
-  for (const name of ['heart-bold', 'heart-duotone', 'heart-fill', 'heart-light', 'heart-thin']) {
-    expect(found).toContain(name);
-  }
+  expect(found.some((name) => /-(bold|light|thin|fill|duotone)$/.test(name))).toBe(false);
+  const count = Number(await page.locator('[data-count=phosphor]').textContent());
+  await page.fill('#query', '');
+  await expect(page.locator('#status')).toHaveText(`找到 ${count} 个图标`);
 
+  await page.fill('#query', 'heart');
+  await page.locator('.cell').first().click();
+  await expect(page.locator('#weights button')).toHaveText(['极细', '细', '常规', '粗', '填充', '双色']);
+  await expect(page.locator('#weights [aria-pressed=true]')).toHaveText('常规');
+  await page.click('#weights button:text-is("粗")');
+  await expect(page.locator('#detail-name')).toHaveText('heart-bold');
+  await expect(page.locator('#weights [aria-pressed=true]')).toHaveText('粗');
+  await page.click('#weights button:text-is("填充")');
+  await expect(page.locator('#detail-name')).toHaveText('heart-fill');
+  await page.click('#detail [data-close]');
+
+  // 没有粗细之分的图标不显示这一行
+  await page.click('[data-source=lucide]');
+  await page.locator('.cell').first().click();
+  await expect(page.locator('#weights-row')).toBeHidden();
+  await page.click('#detail [data-close]');
+  await page.click('[data-source=phosphor]');
+
+  // 指明粗细时，直接出那一种
   await page.fill('#query', '爱心 粗体');
-  expect(await names(page, 3)).toContain('heart-bold');
+  expect((await names(page, 1))[0]).toBe('heart-bold');
+  await page.fill('#query', 'heart fill');
+  expect((await names(page, 1))[0]).toBe('heart-fill');
+
+  // 指明粗细再手绘，出来的也是那一种
+  await page.fill('#query', '粗体');
+  await draw(page, shapes.heart);
+  await expect.poll(() => names(page, 3)).toContain('heart-bold');
+  await page.click('#clear');
 
   // 「灯光」不应该把所有细体图标都搜出来
   await page.fill('#query', '灯光');

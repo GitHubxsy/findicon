@@ -80,6 +80,20 @@ let openWhenLoaded = -1;
 /** 还没到的数据批数 */
 let pendingChunks = DATA_CHUNKS.length;
 const indexById = new Map<string, number>();
+/** 同一个图标的各种粗细（Phosphor）：代表图标的 id → 这一组的序号 */
+const variants = new Map<string, number[]>();
+const groupOf = (icon: IconRecord) => icon.sketchAs ?? icon.id;
+/** 粗细的显示顺序和叫法，按图标名的后缀区分 */
+const WEIGHTS: [suffix: string, label: string][] = [
+  ['-thin', '极细'],
+  ['-light', '细'],
+  ['', '常规'],
+  ['-bold', '粗'],
+  ['-fill', '填充'],
+  ['-duotone', '双色'],
+];
+/** 手绘搜索时：手绘索引里的图标 → 结果里实际显示的图标（搜「粗体」再画，出来的是粗体那个） */
+let sketchShown = new Map<number, number[]>();
 
 // 手绘索引是独立的文件，不依赖图标数据：页面一打开就让 Worker 去下载
 const sketch = new SketchSearch(DATA_URL, DATA_VERSION, DATA_CHUNKS, {
@@ -143,9 +157,17 @@ function filterIcons() {
     hits.push({ index, rank, length: first ? name.split('-').length : 0, order });
   });
 
-  return hits
+  const sorted = hits
     .sort((a, b) => a.rank - b.rank || a.length - b.length || a.order - b.order)
     .map((hit) => hit.index);
+  // 收藏和最近使用里存的是具体哪一种粗细，照原样列出
+  if (view !== 'all') return sorted;
+  // 同一个图标的几种粗细只留排最前的那个，其余的点开后再选
+  const seen = new Set<string>();
+  return sorted.filter((index) => {
+    const group = groupOf(icons[index]);
+    return !seen.has(group) && seen.add(group);
+  });
 }
 
 const isSketching = () => pad.strokes.length > 0;
@@ -156,7 +178,17 @@ function update() {
 
   if (isSketching() && icons.length && base.length) {
     // 结果由 Worker 算完后通过 showMatches 更新
-    sketch.search({ strokes: pad.strokes, frame: FRAME, fit: fitInput.checked, allowed: filtered ? base : null });
+    // 其他粗细不在手绘索引里：用常规那个的形状去比，结果里仍显示搜到的那一种
+    sketchShown = new Map();
+    if (filtered) {
+      for (const index of base) {
+        const shape = indexById.get(groupOf(icons[index])) ?? index;
+        const shown = sketchShown.get(shape);
+        if (shown) shown.push(index);
+        else sketchShown.set(shape, [index]);
+      }
+    }
+    sketch.search({ strokes: pad.strokes, frame: FRAME, fit: fitInput.checked, allowed: filtered ? [...sketchShown.keys()] : null });
     if (!sketchReady) status.textContent = '正在加载手绘索引…';
     return;
   }
@@ -174,7 +206,9 @@ function showMatches(matches: SketchMatch[], timing: SearchTiming) {
   status.dataset.timing = `${timing.ms.toFixed(1)}ms ${timing.scored}/${timing.candidates}`;
   if (!isSketching()) return;
   // 手绘索引可能比图标数据先到，还没有数据的图标先不显示
-  matches = matches.filter((match) => match.index < icons.length);
+  matches = matches
+    .flatMap(({ index, score }) => (sketchShown.get(index) ?? [index]).map((shown) => ({ index: shown, score })))
+    .filter((match) => match.index < icons.length);
   scores = new Map(matches.map((match) => [match.index, match.score]));
   show(
     matches.map((match) => match.index),
@@ -360,7 +394,21 @@ function openDetail(icon: IconRecord) {
         : `<dt>${term}</dt><dd>${escapeHtml(value)}</dd>`,
     )
     .join('');
+  renderWeights(icon);
   if (!detail.open) detail.showModal();
+}
+
+/** 有多种粗细的图标：列出来供切换 */
+function renderWeights(icon: IconRecord) {
+  const group = variants.get(groupOf(icon)) ?? [];
+  const base = groupOf(icon).split(':')[1];
+  $('#weights-row').hidden = group.length < 2;
+  $('#weights').innerHTML = WEIGHTS.flatMap(([suffix, label]) => {
+    const index = group.find((member) => icons[member].name === base + suffix);
+    return index === undefined
+      ? []
+      : [`<button type="button" data-index="${index}" aria-pressed="${icons[index] === icon}">${label}</button>`];
+  }).join('');
 }
 
 async function copySvg(icon: IconRecord) {
@@ -481,6 +529,10 @@ function bindEvents() {
     const cell = (event.target as Element).closest<HTMLElement>('.similar-cell');
     if (cell) openDetail(icons[Number(cell.dataset.index)]);
   });
+  $('#weights').addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLElement>('button');
+    if (button) openDetail(icons[Number(button.dataset.index)]);
+  });
   $('#detail-meta').addEventListener('click', (event) => {
     (event.target as Element).closest('.one-line')?.classList.toggle('expanded');
   });
@@ -516,6 +568,11 @@ function addIcons(added: IconRecord[], libraries: Library[]) {
   const first = icons.length === 0;
   for (const icon of added) {
     indexById.set(icon.id, icons.length);
+    if (icon.source === 'phosphor') {
+      const group = variants.get(groupOf(icon));
+      if (group) group.push(icons.length);
+      else variants.set(groupOf(icon), [icons.length]);
+    }
     icons.push(icon);
     haystacks.push([icon.name, icon.id, ...(icon.nameZh ?? []), ...icon.tags, ...icon.categories].join('\n').toLowerCase());
   }

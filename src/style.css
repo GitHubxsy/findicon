@@ -738,6 +738,10 @@ button {
   padding: 4px 16px;
 }
 
+#weights button {
+  padding: 4px 9px;
+}
+
 .colors.export .select {
   height: 32px;
 }

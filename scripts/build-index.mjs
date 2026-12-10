@@ -351,8 +351,10 @@ export async function buildIndex() {
     ...custom,
     ...libraries.flatMap((library) => library.icons.map((icon) => ({ ...icon, source: library.id }))),
   ];
-  const counts = { all: all.length, custom: custom.length };
-  for (const library of libraries) counts[library.id] = library.icons.length;
+  // 页面上同一个图标的几种粗细合并成一个显示，数量也按合并后的算
+  const distinct = (icons) => icons.filter((icon) => !icon.sketchAs).length;
+  const counts = { all: distinct(all), custom: custom.length };
+  for (const library of libraries) counts[library.id] = distinct(library.icons);
   const firstScreen = all.slice(0, FIRST_SCREEN).map((icon, index) => cellHtml(icon, index)).join('');
 
   console.log(
