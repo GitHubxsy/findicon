@@ -757,3 +757,15 @@ button {
   border: 1px solid var(--line);
   border-radius: 999px;
 }
+
+.about-link {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.about-link:hover {
+  color: var(--accent);
+}

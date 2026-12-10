@@ -475,7 +475,10 @@ function bindEvents() {
     });
   }
   renderFormat();
-  $('#about-open').addEventListener('click', () => about.showModal());
+  // 页脚在很长的图标列表下面，不容易滚到，所以顶部也放一个入口
+  for (const button of document.querySelectorAll('[data-about]')) {
+    button.addEventListener('click', () => about.showModal());
+  }
 
   for (const dialog of [detail, about]) {
     dialog.addEventListener('click', (event) => {
