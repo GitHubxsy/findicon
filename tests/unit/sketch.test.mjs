@@ -1,9 +1,12 @@
-// 手绘匹配：画常见形状能找到对应图标；剪枝后的结果必须和逐个算完整分数完全相同。
+// 手绘匹配：画常见形状能找到对应图标；粗选不能漏掉真正像的图标；
+// 细比时剪枝后的结果必须和逐个算完整分数完全相同。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildSketch, findSimilar, searchBySketch, sketchVariants } from '../../src/sketch/match.ts';
+import { buildSketch, findSimilar, prefilter, searchBySketch, sketchVariants } from '../../src/sketch/match.ts';
 import { shapes } from '../shapes.mjs';
-import { loadRecords, loadSketchIndex, toStrokes } from './helpers.mjs';
+import { decodeShapes } from '../../src/sketch/format.ts';
+import { IconIndex } from '../../src/sketch/match.ts';
+import { loadRecords, loadSketchIndex, readData, toStrokes } from './helpers.mjs';
 
 const { icons } = await loadRecords();
 const index = loadSketchIndex('fit');
@@ -45,11 +48,21 @@ for (const [shape, { find, within }] of Object.entries(expectations)) {
     for (let i = 1; i < matches.length; i++) assert.ok(matches[i - 1].score <= matches[i].score, '结果应按分数从低到高');
   });
 
-  test(`画「${shape}」：剪枝后的结果与逐个打分完全一致`, () => {
+  test(`画「${shape}」：按形状指纹粗选没有漏掉最像的图标`, () => {
+    const strokes = toStrokes(shapes[shape]);
+    const candidates = prefilter(index, [buildSketch(strokes, true, 100)], null, -1);
+    assert.equal(candidates.length, 400);
+    // 不粗选、每个图标都细比得到的前 12 名，应该都在粗选出来的候选里
+    const best = bruteForce(strokes, null).slice(0, 12);
+    const missed = best.filter((match) => !candidates.includes(match.index));
+    assert.ok(missed.length <= 1, `漏掉了：${names(missed).join('、')}`);
+  });
+
+  test(`画「${shape}」：在粗选出的候选里，剪枝后的结果与逐个打分完全一致`, () => {
     const strokes = toStrokes(shapes[shape]);
     const counted = stats();
     const fast = searchBySketch(index, strokes, true, 100, null, counted);
-    const slow = bruteForce(strokes, null);
+    const slow = bruteForce(strokes, prefilter(index, [buildSketch(strokes, true, 100)], null, -1));
     assert.deepEqual(fast.map((match) => match.index), slow.map((match) => match.index));
     fast.forEach((match, i) => assert.ok(Math.abs(match.score - slow[i].score) < 1e-6, `第 ${i + 1} 名分数不同`));
     assert.ok(counted.scored < counted.candidates, '剪枝应该能跳过一部分图标');
@@ -72,7 +85,17 @@ test('只在指定的图标里找（来源或关键词筛选）', () => {
   const strokes = toStrokes(shapes.heart);
   const matches = searchBySketch(index, strokes, true, 100, tabler, stats());
   assert.ok(matches.every((match) => icons[match.index].source === 'tabler'));
-  assert.deepEqual(matches.map((match) => match.index), bruteForce(strokes, tabler).map((match) => match.index));
+  const candidates = prefilter(index, [buildSketch(strokes, true, 100)], tabler, -1);
+  assert.ok(candidates.every((icon) => icons[icon].source === 'tabler'));
+  assert.deepEqual(matches.map((match) => match.index), bruteForce(strokes, candidates).map((match) => match.index));
+
+  // 候选不多时不粗选，结果和逐个打分完全一样
+  const few = tabler.slice(0, 300);
+  assert.equal(prefilter(index, [buildSketch(strokes, true, 100)], few, -1), few);
+  assert.deepEqual(
+    searchBySketch(index, strokes, true, 100, few, stats()).map((match) => match.index),
+    bruteForce(strokes, few).map((match) => match.index),
+  );
 });
 
 test('没画或只点了一个点时不返回结果', () => {
@@ -108,4 +131,22 @@ test('画爱心也能找到 Phosphor 的图标，每个图标只出现常规那�
 test('填充图标和线性图标能互相匹配', () => {
   const similar = findSimilar(index, indexOf('tabler:heart-filled'), 20, stats()).map((match) => icons[match.index].id);
   assert.ok(similar.includes('lucide:heart') && similar.includes('tabler:heart'), similar.join('、'));
+});
+
+test('形状指纹还没算完时不粗选，结果和逐个打分完全一样', () => {
+  const cold = new IconIndex();
+  const bytes = readData('sketch-fit-core.bin');
+  cold.add(decodeShapes(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)));
+  const strokes = toStrokes(shapes.download);
+  const sketch = buildSketch(strokes, true, 100);
+  assert.equal(prefilter(cold, [sketch], null, -1), null);
+  const all = [];
+  for (let icon = 0; icon < cold.count; icon++) if (cold.has(icon)) all.push({ index: icon, score: cold.score(icon, sketch) });
+  all.sort((a, b) => a.score - b.score || a.index - b.index);
+  const fast = searchBySketch(cold, strokes, true, 100, null, stats());
+  assert.equal(names(fast)[0], 'download');
+  assert.ok(fast.every((match) => all.slice(0, 144).some((other) => other.index === match.index)));
+
+  while (cold.warm());
+  assert.equal(prefilter(cold, [sketch], null, -1).length, 400);
 });

@@ -40,9 +40,9 @@ const countIndexed = () => {
 
 /** 每次只算一小批就让出线程，搜索请求随时可以插进来 */
 let warming = false;
-function warmUp(step = 0) {
-  warming = fit.warm(step);
-  if (warming) setTimeout(() => warmUp(step + 1), 0);
+function warmUp() {
+  warming = fit.warm();
+  if (warming) setTimeout(warmUp, 0);
 }
 
 /** 后面几批的索引：一批批下载、接上，并通知页面 */

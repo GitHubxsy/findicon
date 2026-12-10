@@ -19,6 +19,8 @@ export function loadSketchIndex(mode = 'fit') {
     const bytes = readData(`sketch-${mode}-${chunk}.bin`);
     index.add(decodeShapes(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)));
   }
+  // 页面里是在后台分批算的，这里一次算完
+  while (index.warm());
   return index;
 }
 

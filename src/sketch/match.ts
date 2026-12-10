@@ -2,13 +2,16 @@
 // 思路与各项权重参考 Lucide 官方站点的手绘搜索
 // （lucide-icons/lucide PR #5394，searchIconsBySketch.ts，ISC 许可证）。
 //
-// 为了在近万个图标上做到「边画边出结果」，这里和参考实现的做法不同：
+// 为了在上万个图标上做到「边画边出结果」，这里和参考实现的做法不同：
 // - 图标的形状在构建时就算好，页面只读一个位图文件（见 format.ts）；
+// - 先用形状指纹（见 descriptor.ts）从全部图标里粗选出几百个候选，只对它们细比，
+//   所以绝大多数图标不用算距离场，既省时间也省内存；
 // - 分数拆成两部分：「图标 → 草图」方向只需要图标的像素，很便宜，而且是总分的下界；
 //   「草图 → 图标」方向需要图标的距离场，比较贵，只给有希望进前几名的图标算，算过的会缓存。
 //   按下界从小到大逐个算总分，当下界已经超过当前第 K 名时就可以停，结果与全部算一遍相同。
 import type { Point, SketchMatch } from '../types.ts';
 import { analyzeLayout, AREA, distanceField, GRID, MAX_DISTANCE, plotStrokes } from './grid.ts';
+import { compare, describe, DIMS } from './descriptor.ts';
 import { MASK_BYTES, type DecodedShapes } from './format.ts';
 import { plotInterior } from './pack.ts';
 
@@ -27,6 +30,8 @@ export const TUNE = {
   interior: 0.1,
   scalePenalty: 1.5,
   rotationPenalty: 0.035,
+  /** 候选多于这个数时，先按形状指纹粗选出这么多个，再细比 */
+  prefilter: 400,
   /** 先按原样的草图取这么多候选，再对它们试旋转、拉伸的变体 */
   shortlist: 144,
 };
@@ -326,15 +331,6 @@ class ShapeSet {
     }
     return fields;
   }
-
-  /** 提前把距离场算好；返回是否还有没算的 */
-  warm(from: number, count: number) {
-    const to = Math.min(this.fields.length, from + count);
-    for (let index = from; index < to; index++) {
-      if (!this.fields[index] && this.size(index)) this.buildFields(index);
-    }
-    return to < this.fields.length;
-  }
 }
 
 /** 一批图标的手绘索引 */
@@ -343,25 +339,37 @@ class IndexPart {
   private shapes: ShapeSet;
   private interiors: ShapeSet;
   private data: DecodedShapes;
+  /** 每个图标的形状指纹和它的长度（没有形状的为 0），按顺序分批算 */
+  private descriptors: Int8Array;
+  private lengths: Float32Array;
+  private described = 0;
 
   constructor(data: DecodedShapes) {
     this.data = data;
     this.count = data.count;
     this.shapes = new ShapeSet(data.masks, data.count);
     this.interiors = new ShapeSet(data.interiorMasks, data.interiorMasks.length / MASK_BYTES);
+    this.descriptors = new Int8Array(data.count * DIMS);
+    this.lengths = new Float32Array(data.count);
+  }
+
+  /** 再算 batch 个图标的指纹；返回 false 表示全部算完 */
+  describeMore(batch: number) {
+    const to = Math.min(this.count, this.described + batch);
+    for (let index = this.described; index < to; index++) {
+      this.lengths[index] = describe(this.pixelsOf(index), this.descriptors, index * DIMS);
+    }
+    this.described = to;
+    return to < this.count;
+  }
+
+  /** 这一批的每个图标和某个指纹有多像，写进 scores[at…]（见 compare）；需要先算完指纹 */
+  compareAll(query: Descriptor, scores: Float32Array, at: number) {
+    compare(query.vector, query.length, this.descriptors, this.lengths, this.count, scores, at);
   }
 
   has(index: number) {
     return this.shapes.size(index) > 0;
-  }
-
-  /**
-   * 空闲时分批把图标的距离场提前算好，这样第一笔也不用等。
-   * step 从 0 开始逐次加一，返回 false 表示全部算完。
-   */
-  warm(step: number, batch = 150) {
-    const more = this.shapes.warm(step * batch, batch);
-    return this.interiors.warm(step * batch, batch) || more;
   }
 
   pixelsOf(index: number) {
@@ -432,6 +440,7 @@ export class IconIndex {
     this.starts.push(this.count);
     this.parts.push(new IndexPart(data));
     this.count += data.count;
+    this.described = false;
   }
 
   /** 找到序号所在的那一批；返回批的下标，批内序号放在 this.local */
@@ -459,12 +468,70 @@ export class IconIndex {
     return this.locate(index).score(this.local, sketch);
   }
 
-  /** 空闲时分批预热；返回 false 表示全部算完 */
-  warm(step: number) {
-    let more = false;
-    for (const part of this.parts) more = part.warm(step) || more;
-    return more;
+  /** 形状指纹是不是都算好了 */
+  described = true;
+
+  /** 空闲时分批把形状指纹算好；返回 false 表示全部算完 */
+  warm(batch = 400) {
+    for (const part of this.parts) if (part.describeMore(batch)) return true;
+    this.described = true;
+    return false;
   }
+
+  /**
+   * 粗选：按形状指纹挑出最像的 limit 个候选（有多个指纹时取最像的那个）。
+   * allowed 为 null 表示在全部图标里挑。
+   */
+  shortlist(queries: Descriptor[], allowed: ArrayLike<number> | null, exclude: number, limit: number) {
+    while (this.warm(Infinity));
+    // 没有形状的图标保持 -2，不会被选上
+    const scores = new Float32Array(this.count).fill(-2);
+    for (const query of queries) {
+      if (query.length) this.parts.forEach((part, at) => part.compareAll(query, scores, this.starts[at]));
+    }
+    if (exclude >= 0 && exclude < this.count) scores[exclude] = -2;
+
+    // 先数出各个相似度档位上有多少候选，找到「第 limit 名」所在的档位，只留不低于它的
+    const level = (icon: number) => Math.min(LEVELS - 1, Math.floor((scores[icon] + 1) * (LEVELS / 2)));
+    const perLevel = new Int32Array(LEVELS);
+    const each = (visit: (icon: number) => void) => {
+      if (allowed) for (let k = 0; k < allowed.length; k++) visit(allowed[k]);
+      else for (let icon = 0; icon < this.count; icon++) visit(icon);
+    };
+    each((icon) => {
+      if (scores[icon] > -2) perLevel[level(icon)]++;
+    });
+    let lowest = LEVELS - 1;
+    for (let kept = perLevel[lowest]; kept < limit && lowest > 0; ) kept += perLevel[--lowest];
+
+    const picked: number[] = [];
+    each((icon) => {
+      if (scores[icon] > -2 && level(icon) >= lowest) picked.push(icon);
+    });
+    return picked.sort((a, b) => scores[b] - scores[a] || a - b).slice(0, limit);
+  }
+}
+
+/** shortlist 里把相似度（-1～1）分成这么多档 */
+const LEVELS = 2048;
+
+interface Descriptor {
+  vector: Int8Array;
+  length: number;
+}
+
+function descriptorOf(sketch: Sketch): Descriptor {
+  const vector = new Int8Array(DIMS);
+  return { vector, length: describe(sketch.pixels, vector, 0) };
+}
+
+/**
+ * 候选太多时先粗选；不多时原样返回。
+ * 形状指纹还没算完时（页面刚打开、新一批图标刚到）也不粗选，直接全部细比：慢一点，但不用等。
+ */
+export function prefilter(index: IconIndex, sketches: Sketch[], allowed: ArrayLike<number> | null, exclude: number) {
+  if (!index.described || (allowed ? allowed.length : index.count) <= TUNE.prefilter) return allowed;
+  return index.shortlist(sketches.map(descriptorOf), allowed, exclude, TUNE.prefilter);
 }
 
 interface Variant {
@@ -600,7 +667,7 @@ export function searchBySketch(
   if (!sketch || sketch.pixels.length < 2) return [];
 
   // 只对较像的候选再试变体
-  const shortlist = rank(index, [{ sketch, penalty: 0 }], allowed, -1, TUNE.shortlist, stats);
+  const shortlist = rank(index, [{ sketch, penalty: 0 }], prefilter(index, [sketch], allowed, -1), -1, TUNE.shortlist, stats);
   for (const variant of sketchVariants(strokes, fit, frame)) {
     for (const candidate of shortlist) {
       const bound = index.lowerBound(candidate.index, variant.sketch) + variant.penalty;
@@ -638,5 +705,6 @@ export function findSimilar(index: IconIndex, target: number, limit: number, sta
     const turned = sketchFromPixels(plotStrokes(dots, true, GRID));
     if (turned) variants.push({ sketch: turned, penalty: ORIENTATION_PENALTY });
   }
-  return rank(index, variants, null, target, limit, stats);
+  const candidates = prefilter(index, variants.map((variant) => variant.sketch), null, target);
+  return rank(index, variants, candidates, target, limit, stats);
 }

@@ -139,5 +139,6 @@ SVG 是填充还是描边风格、`viewBox` 多大都可以，关键词搜索和
 - **Tabler Icons** 按 MIT License 授权，© 2020-2026 Paweł Kuna。许可证全文同样在「关于与许可证」里，也在 `node_modules/@tabler/icons/LICENSE`。
 - **Phosphor Icons** 按 MIT License 授权，© 2023 Phosphor Icons。许可证全文同样在「关于与许可证」里，也在 `node_modules/@phosphor-icons/core/LICENSE`。
 - **Heroicons** 按 MIT License 授权，© Tailwind Labs, Inc.；**Bootstrap Icons** 按 MIT License 授权，© 2019-2024 The Bootstrap Authors。许可证全文同样在「关于与许可证」里，也在各自的 npm 包里。
+- **手绘搜索**先按「形状指纹」粗选候选的做法参考了 [antfu/sketch-svg-match](https://github.com/antfu/sketch-svg-match)（MIT License，© Anthony Fu）。
 - **手绘搜索**的思路参考了 Lucide 官方站点的公开实现（[lucide-icons/lucide PR #5394](https://github.com/lucide-icons/lucide/pull/5394)，ISC License）。
 - **自有图标**按各自 JSON 里的 `license` 字段授权。
