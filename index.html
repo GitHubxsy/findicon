@@ -84,6 +84,16 @@
         <button id="copy" class="button primary" type="button">复制 SVG</button>
         <button id="download" class="button" type="button">下载 SVG</button>
       </div>
+      <div class="dialog-actions">
+        <button id="copy-png" class="button" type="button">复制为图片</button>
+        <button id="download-png" class="button" type="button">下载 PNG</button>
+        <select id="png-size" class="select" aria-label="PNG 尺寸" title="PNG 尺寸（像素）">
+          <option value="128">128 px</option>
+          <option value="256">256 px</option>
+          <option value="512" selected>512 px</option>
+          <option value="1024">1024 px</option>
+        </select>
+      </div>
       <section class="similar">
         <button id="similar-find" class="button small" type="button">查找相似图标</button>
         <p id="similar-note" class="muted"></p>

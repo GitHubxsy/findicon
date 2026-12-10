@@ -6,7 +6,8 @@ export const RASTER_SIZE = 72;
 const PADDING = 4;
 const ALPHA_THRESHOLD = 64;
 
-async function loadSvg(svg: string, size: number) {
+/** 把 SVG 按指定边长加载成图片；viewBox 会被等比缩放并居中 */
+export async function loadSvg(svg: string, size: number) {
   const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
   if (root.nodeName !== 'svg') throw new Error('不是有效的 SVG');
   if (!root.getAttribute('viewBox')) {

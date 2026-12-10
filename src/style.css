@@ -720,3 +720,18 @@ button {
 .cell:hover .fav-mark {
   display: none;
 }
+
+.dialog-actions + .dialog-actions {
+  margin-top: 8px;
+}
+
+.select {
+  flex: none;
+  height: 38px;
+  padding: 0 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}

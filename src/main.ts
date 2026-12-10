@@ -1,5 +1,6 @@
 import './style.css';
 import { DrawPad, FRAME } from './draw-pad';
+import { renderPng } from './export-png';
 import { isLight, recolor } from './recolor';
 import { SketchSearch } from './sketch/client';
 import type { IconRecord, IconSource, SketchMatch } from './types';
@@ -339,14 +340,43 @@ async function copySvg(icon: IconRecord) {
   showToast(color ? `已复制 SVG（${color}）` : '已复制 SVG');
 }
 
-function downloadSvg(icon: IconRecord) {
+function saveFile(blob: Blob, name: string) {
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([coloredSvg(icon)], { type: 'image/svg+xml' }));
-  link.download = `${icon.id.split(':')[1]}.svg`;
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  showToast(`已下载 ${name}`);
+}
+
+function downloadSvg(icon: IconRecord) {
+  saveFile(new Blob([coloredSvg(icon)], { type: 'image/svg+xml' }), `${icon.id.split(':')[1]}.svg`);
   markUsed(icon);
-  showToast(`已下载 ${link.download}`);
+}
+
+/** 按当前颜色和所选尺寸输出的透明背景 PNG */
+const pngOf = (icon: IconRecord) =>
+  renderPng(coloredSvg(icon), Number($<HTMLSelectElement>('#png-size').value));
+
+async function downloadPng(icon: IconRecord) {
+  try {
+    saveFile(await pngOf(icon), `${icon.id.split(':')[1]}.png`);
+    markUsed(icon);
+  } catch {
+    showToast('PNG 生成失败');
+  }
+}
+
+/** 复制成图片，可以直接粘贴进 PPT、文档或聊天窗口 */
+async function copyPng(icon: IconRecord) {
+  try {
+    // 直接把 Promise 交给剪贴板：Safari 要求写入动作紧跟在点击之后
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(icon) })]);
+    markUsed(icon);
+    showToast('已复制为图片');
+  } catch {
+    showToast('这个浏览器不支持复制图片，请改用「下载 PNG」');
+  }
 }
 
 function bindEvents() {
@@ -409,6 +439,8 @@ function bindEvents() {
   });
   $('#copy').addEventListener('click', () => selected && void copySvg(selected));
   $('#download').addEventListener('click', () => selected && downloadSvg(selected));
+  $('#copy-png').addEventListener('click', () => selected && void copyPng(selected));
+  $('#download-png').addEventListener('click', () => selected && void downloadPng(selected));
   $('#about-open').addEventListener('click', () => about.showModal());
 
   for (const dialog of [detail, about]) {
