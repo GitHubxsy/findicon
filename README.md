@@ -6,6 +6,8 @@
 
 在线使用：https://githubxsy.github.io/findicon/
 
+![功能演示：关键词搜索、手绘搜索、换色、复制为图片、查找相似图标](docs/demo.gif)
+
 共一万八千多个图标，来自三个开源图标库和你自己的图标：
 
 - [Lucide](https://lucide.dev)：2181 个，线性。
@@ -66,6 +68,7 @@ pnpm dev
 | `pnpm dev` | 本地开发 |
 | `pnpm build` | 构建到 `dist/`（纯静态文件，可直接部署） |
 | `pnpm index` | 手动重新生成图标索引和手绘索引 |
+| `pnpm demo` | 重新录制上面的演示动图（需要先 `pnpm build`，本机要有 ffmpeg 和 Chrome） |
 | `pnpm fetch:lucide-meta` | 升级 `lucide-static` 后，重新拉取 Lucide 的分类数据 |
 
 开源图标数据来自 npm 包 `lucide-static`、`@tabler/icons` 和 `@phosphor-icons/core`，升级图标库只需升级对应的包。

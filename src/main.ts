@@ -107,6 +107,9 @@ const pad = new DrawPad($<HTMLCanvasElement>('#pad'), () => {
 });
 
 function showToast(message: string) {
+  // 弹窗打开时提示要放进弹窗里，否则会被弹窗的遮罩盖在下面
+  const host = document.querySelector('dialog[open]') ?? document.body;
+  if (toast.parentElement !== host) host.append(toast);
   toast.textContent = message;
   toast.classList.add('show');
   clearTimeout(toastTimer);

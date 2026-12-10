@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test": "pnpm build && pnpm test:unit && pnpm test:e2e",
     "test:unit": "node scripts/build-index.mjs && node --test \"tests/unit/*.test.mjs\"",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "demo": "node scripts/record-demo.mjs"
   },
   "dependencies": {
     "@phosphor-icons/core": "2.1.1",
