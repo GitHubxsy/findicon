@@ -1,6 +1,6 @@
 // 手绘匹配用的固定网格与拓扑分析。
 // 思路参考 Lucide 官方站点的手绘搜索（lucide-icons/lucide PR #5394，sketchGrid.ts，ISC 许可证）。
-import type { Point } from '../types';
+import type { Point } from '../types.ts';
 
 export const GRID = 32;
 export const AREA = GRID * GRID;
@@ -11,34 +11,45 @@ const MARGIN = 2;
 const AROUND = [-GRID - 1, -GRID, -GRID + 1, -1, 1, GRID - 1, GRID, GRID + 1];
 const AROUND_AND_SELF = [0, ...AROUND];
 
-/** 到最近的源像素的近似欧氏距离（两遍倒角距离变换），封顶为 max */
+/**
+ * 到最近的源像素的近似欧氏距离（两遍倒角距离变换），封顶为 max。
+ * 这是手绘匹配里调用最多的函数，写成不带闭包的紧凑循环。
+ */
 export function distanceField(sources: Iterable<number>, size = GRID, max = MAX_DISTANCE) {
   const field = new Float32Array(size * size).fill(max);
   for (const pixel of sources) field[pixel] = 0;
 
-  const relax = (pixel: number, x: number, y: number, dx: number, dy: number, cost: number) => {
-    const nx = x + dx;
-    const ny = y + dy;
-    if (nx < 0 || nx >= size || ny < 0 || ny >= size) return;
-    const candidate = field[ny * size + nx] + cost;
-    if (candidate < field[pixel]) field[pixel] = candidate;
-  };
-
-  for (let pixel = 0; pixel < field.length; pixel++) {
-    const x = pixel % size;
-    const y = (pixel - x) / size;
-    relax(pixel, x, y, -1, 0, 1);
-    relax(pixel, x, y, 0, -1, 1);
-    relax(pixel, x, y, -1, -1, Math.SQRT2);
-    relax(pixel, x, y, 1, -1, Math.SQRT2);
+  const diagonal = Math.SQRT2;
+  const last = size - 1;
+  let pixel = 0;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++, pixel++) {
+      let best = field[pixel];
+      if (best === 0) continue;
+      let candidate: number;
+      if (x > 0 && (candidate = field[pixel - 1] + 1) < best) best = candidate;
+      if (y > 0) {
+        if ((candidate = field[pixel - size] + 1) < best) best = candidate;
+        if (x > 0 && (candidate = field[pixel - size - 1] + diagonal) < best) best = candidate;
+        if (x < last && (candidate = field[pixel - size + 1] + diagonal) < best) best = candidate;
+      }
+      field[pixel] = best;
+    }
   }
-  for (let pixel = field.length - 1; pixel >= 0; pixel--) {
-    const x = pixel % size;
-    const y = (pixel - x) / size;
-    relax(pixel, x, y, 1, 0, 1);
-    relax(pixel, x, y, 0, 1, 1);
-    relax(pixel, x, y, 1, 1, Math.SQRT2);
-    relax(pixel, x, y, -1, 1, Math.SQRT2);
+  pixel = field.length - 1;
+  for (let y = last; y >= 0; y--) {
+    for (let x = last; x >= 0; x--, pixel--) {
+      let best = field[pixel];
+      if (best === 0) continue;
+      let candidate: number;
+      if (x < last && (candidate = field[pixel + 1] + 1) < best) best = candidate;
+      if (y < last) {
+        if ((candidate = field[pixel + size] + 1) < best) best = candidate;
+        if (x < last && (candidate = field[pixel + size + 1] + diagonal) < best) best = candidate;
+        if (x > 0 && (candidate = field[pixel + size - 1] + diagonal) < best) best = candidate;
+      }
+      field[pixel] = best;
+    }
   }
   return field;
 }

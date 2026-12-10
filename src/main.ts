@@ -1,21 +1,10 @@
 import './style.css';
-import { DrawPad, FRAME } from './draw-pad';
-import { renderPng } from './export-png';
-import { isLight, recolor } from './recolor';
-import { SketchSearch } from './sketch/client';
-import type { IconRecord, IconSource, SketchMatch } from './types';
-
-interface Library {
-  name: string;
-  url: string;
-  version: string;
-  license: string;
-}
-
-interface IconIndex {
-  libraries: Record<string, Library>;
-  icons: IconRecord[];
-}
+import { loadIcons } from './data.ts';
+import { DrawPad, FRAME } from './draw-pad.ts';
+import { renderPng } from './export-png.ts';
+import { isLight, recolor } from './recolor.ts';
+import { SketchSearch } from './sketch/client.ts';
+import type { IconRecord, IconSource, SearchTiming, SketchMatch } from './types.ts';
 
 type SourceFilter = 'all' | IconSource;
 type View = 'all' | 'favorites' | 'recent';
@@ -43,6 +32,7 @@ const empty = $('#empty');
 const status = $('#status');
 const queryInput = $<HTMLInputElement>('#query');
 const sketchStatus = $('#sketch-status');
+sketchStatus.textContent = '正在加载手绘索引…';
 const fitInput = $<HTMLInputElement>('#fit');
 const detail = $<HTMLDialogElement>('#detail');
 const about = $<HTMLDialogElement>('#about');
@@ -82,9 +72,22 @@ let rendered = 0;
 let selected: IconRecord | null = null;
 /** 当前选的颜色，对预览、复制、下载都生效，切换图标时保留 */
 let color: string | null = null;
-let sketch: SketchSearch | null = null;
 let sketchReady = false;
 let toastTimer = 0;
+
+// 手绘索引是独立的文件，不依赖图标数据：页面一打开就让 Worker 去下载
+const sketch = new SketchSearch(new URL(`${import.meta.env.BASE_URL}data/`, location.href).href, {
+  onReady(indexed, ms) {
+    sketchReady = true;
+    sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
+    sketchStatus.dataset.ms = ms.toFixed(0);
+  },
+  onResult: showMatches,
+  onSimilar: showSimilar,
+  onError(message) {
+    sketchStatus.textContent = `手绘搜索出错：${message}`;
+  },
+});
 
 const pad = new DrawPad($<HTMLCanvasElement>('#pad'), () => {
   $('#pad-hint').hidden = pad.strokes.length > 0;
@@ -137,19 +140,21 @@ function update() {
   const base = filterIcons();
   const filtered = source !== 'all' || view !== 'all' || queryInput.value.trim() !== '';
 
-  if (isSketching() && sketch && base.length) {
+  if (isSketching() && icons.length && base.length) {
     // 结果由 Worker 算完后通过 showMatches 更新
     sketch.search({ strokes: pad.strokes, frame: FRAME, fit: fitInput.checked, allowed: filtered ? base : null });
-    if (!sketchReady) status.textContent = '正在建立手绘索引…';
+    if (!sketchReady) status.textContent = '正在加载手绘索引…';
     return;
   }
 
-  sketch?.cancel();
+  sketch.cancel();
   scores = new Map();
   show(base, filtered ? `找到 ${base.length} 个图标` : `共 ${base.length} 个图标`);
 }
 
-function showMatches(matches: SketchMatch[]) {
+function showMatches(matches: SketchMatch[], timing: SearchTiming) {
+  // 记下这次匹配的耗时和工作量，方便排查性能
+  status.dataset.timing = `${timing.ms.toFixed(1)}ms ${timing.scored}/${timing.candidates}`;
   if (!isSketching()) return;
   scores = new Map(matches.map((match) => [match.index, match.score]));
   show(
@@ -284,9 +289,9 @@ function markUsed(icon: IconRecord) {
 
 /** 相似图标由 Worker 按形状算出来 */
 function findSimilar() {
-  if (!selected || !sketch) return;
+  if (!selected) return;
   $('#similar-find').hidden = true;
-  $('#similar-note').textContent = sketchReady ? '正在查找…' : '正在建立手绘索引，稍后显示…';
+  $('#similar-note').textContent = sketchReady ? '正在查找…' : '正在加载手绘索引，稍后显示…';
   sketch.similar(icons.indexOf(selected), SIMILAR_POOL);
 }
 
@@ -488,10 +493,7 @@ async function start() {
   bindEvents();
   status.textContent = '正在加载图标…';
 
-  const response = await fetch(`${import.meta.env.BASE_URL}data/icons.json`);
-  if (!response.ok) throw new Error(`图标索引加载失败（${response.status}）`);
-  const index: IconIndex = await response.json();
-
+  const index = await loadIcons(`${import.meta.env.BASE_URL}data/icons.json`);
   icons = index.icons;
   haystacks = icons.map((icon) =>
     [icon.name, icon.id, ...(icon.nameZh ?? []), ...icon.tags, ...icon.categories].join('\n').toLowerCase(),
@@ -503,7 +505,7 @@ async function start() {
     label.textContent = String(count(label.dataset.count as SourceFilter));
   }
   renderCounts();
-  $('#licenses').innerHTML = Object.values(index.libraries)
+  $('#licenses').innerHTML = index.libraries
     .map(
       (library) =>
         `<h3>${escapeHtml(library.name)} 许可证</h3>` +
@@ -512,21 +514,7 @@ async function start() {
     )
     .join('');
 
-  update();
-
-  sketchStatus.textContent = '正在建立手绘索引…';
-  sketch = new SketchSearch(icons, {
-    onReady(indexed) {
-      sketchReady = true;
-      sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
-    },
-    onResult: showMatches,
-    onSimilar: showSimilar,
-    onError(message) {
-      sketchStatus.textContent = `手绘搜索出错：${message}`;
-    },
-  });
-  // 索引建好之前就已经画了的话，补上这次搜索
+  // 加载期间如果已经画了，这里会补上手绘搜索
   update();
 }
 

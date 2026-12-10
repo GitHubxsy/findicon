@@ -1,5 +1,22 @@
-// 把 SVG 渲染成透明背景的 PNG，用于「复制为图片」和「下载 PNG」。
-import { loadSvg } from './sketch/raster';
+// 把 SVG 渲染成透明背景的 PNG，用于「复制图片」和「下载 PNG」。
+
+/** 把 SVG 按指定边长加载成图片；viewBox 会被等比缩放并居中 */
+async function loadSvg(svg: string, size: number) {
+  const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+  if (root.nodeName !== 'svg') throw new Error('不是有效的 SVG');
+  if (!root.getAttribute('viewBox')) {
+    const width = parseFloat(root.getAttribute('width') ?? '') || 24;
+    const height = parseFloat(root.getAttribute('height') ?? '') || 24;
+    root.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  }
+  root.setAttribute('width', String(size));
+  root.setAttribute('height', String(size));
+
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(root))}`;
+  await image.decode();
+  return image;
+}
 
 export async function renderPng(svg: string, size: number): Promise<Blob> {
   const canvas = document.createElement('canvas');

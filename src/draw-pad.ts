@@ -1,17 +1,18 @@
 // 手绘画布：支持鼠标、触摸和手写笔，笔画坐标统一换算到 FRAME×FRAME 的画框里。
-import type { Point } from './types';
+import type { Point } from './types.ts';
 
 export const FRAME = 100;
 
 export class DrawPad {
   strokes: Point[][] = [];
+  private canvas: HTMLCanvasElement;
+  private onChange: () => void;
   private context: CanvasRenderingContext2D;
   private active: Point[] | null = null;
 
-  constructor(
-    private canvas: HTMLCanvasElement,
-    private onChange: () => void,
-  ) {
+  constructor(canvas: HTMLCanvasElement, onChange: () => void) {
+    this.canvas = canvas;
+    this.onChange = onChange;
     this.context = canvas.getContext('2d')!;
     canvas.addEventListener('pointerdown', (event) => this.begin(event));
     canvas.addEventListener('pointermove', (event) => this.extend(event));

@@ -16,24 +16,7 @@ export interface IconRecord {
   sample?: boolean;
   /** 仅开源图标库：由图标名译出的中文词（官方只有英文名） */
   nameZh?: string[];
-  /** 仅线性的开源图标：每个图形元素的 path 数据，用于手绘索引 */
-  sketchPaths?: string[];
-  /** 仅填充的开源图标：每个图形元素的 path 数据，手绘索引时涂实后取轮廓 */
-  sketchFills?: string[];
 }
-
-/** 自有图标在主线程栅格化后的结果，交给 Worker 提取轮廓 */
-export interface RasterMask {
-  mask: Uint8Array;
-  /** 掩码像素换算回原始画框（RASTER_SIZE 见方）坐标：x = (px - padX) / scale + left */
-  left: number;
-  top: number;
-  scale: number;
-  padX: number;
-  padY: number;
-}
-
-export type SketchSource = { paths: string[] } | { fills: string[] } | { raster: RasterMask } | null;
 
 export interface SketchMatch {
   index: number;
@@ -41,7 +24,7 @@ export interface SketchMatch {
 }
 
 export type WorkerRequest =
-  | { type: 'init'; sources: SketchSource[] }
+  | { type: 'init'; base: string }
   | {
       type: 'search';
       requestId: number;
@@ -53,8 +36,15 @@ export type WorkerRequest =
     }
   | { type: 'similar'; requestId: number; index: number; limit: number };
 
+/** 一次匹配的耗时和工作量，调试用 */
+export interface SearchTiming {
+  ms: number;
+  candidates: number;
+  scored: number;
+}
+
 export type WorkerResponse =
-  | { type: 'ready'; indexed: number }
+  | { type: 'ready'; indexed: number; ms: number }
   | { type: 'error'; message: string }
-  | { type: 'result'; requestId: number; matches: SketchMatch[] }
-  | { type: 'similar'; requestId: number; matches: SketchMatch[] };
+  | { type: 'result'; requestId: number; matches: SketchMatch[]; timing: SearchTiming }
+  | { type: 'similar'; requestId: number; matches: SketchMatch[]; timing: SearchTiming };

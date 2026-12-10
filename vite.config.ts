@@ -6,16 +6,16 @@ import { buildIndex, CUSTOM_DIR } from './scripts/build-index.mjs';
 function iconIndex(): Plugin {
   return {
     name: 'findicon-icon-index',
-    buildStart() {
-      buildIndex();
+    async buildStart() {
+      await buildIndex();
     },
     configureServer(server) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const rebuild = (file: string) => {
         if (!file.startsWith(CUSTOM_DIR)) return;
         clearTimeout(timer);
-        timer = setTimeout(() => {
-          buildIndex();
+        timer = setTimeout(async () => {
+          await buildIndex();
           server.ws.send({ type: 'full-reload' });
         }, 150);
       };

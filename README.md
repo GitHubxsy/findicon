@@ -43,7 +43,7 @@
 
 ## 本地运行
 
-需要 Node.js 20 以上和 pnpm（没有的话先 `npm install -g pnpm`）。
+需要 Node.js 22.18 以上和 pnpm（没有的话先 `npm install -g pnpm`）。
 
 ```bash
 pnpm install
@@ -56,10 +56,12 @@ pnpm dev
 | --- | --- |
 | `pnpm dev` | 本地开发 |
 | `pnpm build` | 构建到 `dist/`（纯静态文件，可直接部署） |
-| `pnpm index` | 手动重新生成图标索引 |
+| `pnpm index` | 手动重新生成图标索引和手绘索引 |
 | `pnpm fetch:lucide-meta` | 升级 `lucide-static` 后，重新拉取 Lucide 的分类数据 |
 
 开源图标数据来自 npm 包 `lucide-static` 和 `@tabler/icons`，升级图标库只需升级对应的包。
+
+图标索引和手绘索引都在构建时生成（`public/data/`）。第一次运行要给九千多个图标建手绘索引，大约多花几秒；结果按图标库版本缓存在 `node_modules/.cache/findicon/`，之后启动不受影响。
 
 推送到 `main` 分支后，GitHub Actions 会自动构建并发布到 GitHub Pages。
 

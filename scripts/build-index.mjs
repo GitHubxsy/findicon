@@ -1,18 +1,32 @@
-// 生成统一的图标索引 public/data/icons.json。
+// 生成统一的图标索引 public/data/icons.json，以及手绘索引 public/data/sketch-*.bin。
 // 来源：lucide-static、@tabler/icons（官方图标数据）+ icons/custom/（自有图标）。
 // 运行方式：pnpm index；pnpm dev / pnpm build 启动时也会自动执行。
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildSketchIndex } from './build-sketch.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LUCIDE_DIR = join(ROOT, 'node_modules/lucide-static');
 const TABLER_DIR = join(ROOT, 'node_modules/@tabler/icons');
 export const CUSTOM_DIR = join(ROOT, 'icons/custom');
-const OUTPUT = join(ROOT, 'public/data/icons.json');
+const OUTPUT_DIR = join(ROOT, 'public/data');
+const CACHE_DIR = join(ROOT, 'node_modules/.cache/findicon');
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const compact = (svg) => svg.replace(/\s*\n\s*/g, ' ').replace(/>\s+</g, '><').trim();
+const compact = (svg) =>
+  svg
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/>\s+</g, '><')
+    .replace(/\s+(\/?>)/g, '$1')
+    .trim();
+/** 开源图标的 class 属性只对它们自己的网站有用，去掉后同一个库的 <svg> 开头就完全一样 */
+const dropClass = (svg) => svg.replace(/(<svg\b[^>]*?)\sclass="[^"]*"/, '$1');
+/** 拆成「<svg ...> 开头」和「里面的图形」 */
+function splitSvg(svg) {
+  const end = svg.indexOf('>', svg.indexOf('<svg')) + 1;
+  return { wrap: svg.slice(0, end), body: svg.slice(end, svg.lastIndexOf('</svg>')) };
+}
 const svgBody = (svg) => compact(svg.replace(/<!--[\s\S]*?-->/g, '').replace(/<svg[^>]*>/, ''));
 
 // 把基础图形转成 path 数据，供手绘索引在 Worker 里用 Path2D 描边
@@ -52,9 +66,6 @@ function nodeToPath([tag, a]) {
   }
 }
 
-// 开源图标库只有英文名和英文标签。这里按中文词表（英文词 → 中文搜索词）补上中文标签
-const zh = readJson(join(ROOT, 'data/icon-zh.json'));
-const chinese = (words) => [...new Set(words.flatMap((word) => zh[word.toLowerCase()] ?? []))];
 
 function readLucide() {
   const nodes = readJson(join(LUCIDE_DIR, 'icon-nodes.json'));
@@ -85,22 +96,18 @@ function readLucide() {
   const { version } = readJson(join(LUCIDE_DIR, 'package.json'));
   const icons = Object.keys(nodes).map((name) => {
     const names = [name, ...(aliases.get(name) ?? [])];
-    const englishTags = [...(tags[name] ?? []), ...names.slice(1)];
     return {
-      id: `lucide:${name}`,
-      source: 'lucide',
       name,
-      tags: [...new Set([...englishTags, ...chinese([...englishTags, ...(categories[name] ?? [])])])],
-      // 由图标名直接译出的中文词，搜索时排在只靠标签命中的图标前面
-      nameZh: chinese([name, ...name.split('-')]),
+      // 旧名字并入标签，搜旧名字也能找到
+      tags: [...new Set([...(tags[name] ?? []), ...names.slice(1)])],
       categories: categories[name] ?? [],
-      svg: compact(svgs.get(name)),
+      svg: compact(dropClass(svgs.get(name))),
       license: names.some((item) => feather.has(item)) ? 'MIT（源自 Feather）' : 'ISC',
       style: 'stroke',
-      sketchPaths: nodes[name].map(nodeToPath).filter(Boolean),
+      sketch: { paths: nodes[name].map(nodeToPath).filter(Boolean) },
     };
   });
-  return { name: 'Lucide', url: 'https://lucide.dev', version, license, icons };
+  return { id: 'lucide', name: 'Lucide', url: 'https://lucide.dev', version, license, icons };
 }
 
 function readTabler() {
@@ -121,27 +128,23 @@ function readTabler() {
       if (!existsSync(file)) return [];
       const filled = variant === 'filled';
       const name = filled ? `${icon.name}-filled` : icon.name;
-      const englishTags = (icon.tags ?? []).map(String);
-      const categories = icon.category ? [icon.category] : [];
+      const paths = (nodes[variant][icon.name] ?? [])
+        .filter(([, attributes]) => attributes.fill !== 'none')
+        .map(nodeToPath)
+        .filter(Boolean);
       return {
-        id: `tabler:${name}`,
-        source: 'tabler',
         name,
-        tags: [...new Set([...englishTags, ...chinese([...englishTags, ...categories])])],
-        nameZh: chinese([icon.name, ...name.split('-')]),
-        categories,
-        svg: compact(readFileSync(file, 'utf8').replace(frame, '')),
+        tags: [...new Set((icon.tags ?? []).map(String))],
+        categories: icon.category ? [icon.category] : [],
+        svg: compact(dropClass(readFileSync(file, 'utf8').replace(frame, ''))),
         license: 'MIT',
         style: filled ? 'fill' : 'stroke',
         // 手绘索引用：线性图标描中心线，填充图标先涂实再取轮廓
-        [filled ? 'sketchFills' : 'sketchPaths']: (nodes[variant][icon.name] ?? [])
-          .filter(([, attributes]) => attributes.fill !== 'none')
-          .map(nodeToPath)
-          .filter(Boolean),
+        sketch: filled ? { fills: paths } : { paths },
       };
     }),
   );
-  return { name: 'Tabler Icons', url: 'https://tabler.io/icons', version, license, icons };
+  return { id: 'tabler', name: 'Tabler Icons', url: 'https://tabler.io/icons', version, license, icons };
 }
 
 function sanitize(svg) {
@@ -203,23 +206,83 @@ function readCustom() {
     });
 }
 
-export function buildIndex() {
-  const custom = readCustom();
-  const { icons: lucide, ...lucideInfo } = readLucide();
-  const { icons: tabler, ...tablerInfo } = readTabler();
-  mkdirSync(dirname(OUTPUT), { recursive: true });
-  // 自有图标排在前面，方便在「全部」里一眼看到
-  writeFileSync(
-    OUTPUT,
-    JSON.stringify({
-      libraries: { lucide: lucideInfo, tabler: tablerInfo },
-      icons: [...custom, ...lucide, ...tabler],
+/**
+ * 开源图标库写成紧凑的形式，页面加载后再展开成完整记录：
+ * - 同一个库的 <svg ...> 开头只存一份（wraps），每个图标只存里面的图形；
+ * - 许可证、风格与库里多数图标相同的不重复写；
+ * - 中文标签不展开，只带上用得到的词表，由页面按词表生成。
+ */
+function packLibrary({ icons, ...info }) {
+  const wraps = [];
+  const most = (key) => {
+    const counts = new Map();
+    for (const icon of icons) counts.set(icon[key], (counts.get(icon[key]) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  };
+  const defaults = { license: most('license'), style: most('style') };
+
+  return {
+    ...info,
+    defaults,
+    wraps,
+    icons: icons.map((icon) => {
+      const { wrap, body } = splitSvg(icon.svg);
+      if (!wraps.includes(wrap)) wraps.push(wrap);
+      return {
+        n: icon.name,
+        t: icon.tags,
+        c: icon.categories,
+        b: body,
+        ...(wraps.indexOf(wrap) ? { w: wraps.indexOf(wrap) } : {}),
+        ...(icon.license === defaults.license ? {} : { l: icon.license }),
+        ...(icon.style === defaults.style ? {} : { s: icon.style }),
+      };
     }),
+  };
+}
+
+export async function buildIndex() {
+  const started = Date.now();
+  const custom = readCustom();
+  const libraries = [readLucide(), readTabler()];
+
+  // 只带上图标名、标签、分类里出现过的词
+  const dictionary = readJson(join(ROOT, 'data/icon-zh.json'));
+  const zh = {};
+  for (const library of libraries) {
+    for (const icon of library.icons) {
+      for (const word of [icon.name, ...icon.name.split('-'), ...icon.tags, ...icon.categories]) {
+        const key = word.toLowerCase();
+        if (dictionary[key]) zh[key] = dictionary[key];
+      }
+    }
+  }
+
+  mkdirSync(OUTPUT_DIR, { recursive: true });
+  // 顺序：自有图标、Lucide、Tabler。手绘索引按同样的顺序排列
+  writeFileSync(
+    join(OUTPUT_DIR, 'icons.json'),
+    JSON.stringify({ zh, custom, libraries: libraries.map(packLibrary) }),
   );
+
+  const indexed = await buildSketchIndex(
+    [
+      { key: 'custom', cache: false, sources: custom.map((icon) => ({ id: icon.id, svg: icon.svg })) },
+      ...libraries.map((library) => ({
+        key: `${library.id}-${library.version}`,
+        cache: true,
+        sources: library.icons.map((icon) => ({ id: `${library.id}:${icon.name}`, ...icon.sketch })),
+      })),
+    ],
+    OUTPUT_DIR,
+    CACHE_DIR,
+  );
+
   console.log(
-    `[findicon] 图标索引已生成：Lucide ${lucide.length} 个，Tabler ${tabler.length} 个，自有 ${custom.length} 个` +
-      `（其中示例 ${custom.filter((icon) => icon.sample).length} 个）`,
+    `[findicon] 图标索引已生成：${libraries.map((library) => `${library.name} ${library.icons.length} 个`).join('，')}，` +
+      `自有 ${custom.length} 个（其中示例 ${custom.filter((icon) => icon.sample).length} 个）；` +
+      `手绘索引 ${indexed} 个，用时 ${((Date.now() - started) / 1000).toFixed(1)} 秒`,
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) buildIndex();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await buildIndex();

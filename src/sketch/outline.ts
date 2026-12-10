@@ -1,6 +1,6 @@
 // 把任意风格的图标掩码（填充或描边、任意 viewBox）转成可与线性图标比较的「细线」：
 // 细的部分取中心线，粗的填充块取外轮廓。
-import { distanceField } from './grid';
+import { distanceField } from './grid.ts';
 
 /** 墨迹半宽超过这个像素数（72px 栅格下）就算填充块而不是线条 */
 const THICK_HALF_WIDTH = 5.5;

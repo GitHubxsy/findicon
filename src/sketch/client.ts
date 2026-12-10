@@ -1,6 +1,5 @@
-// 页面这一侧的手绘搜索：准备索引数据、管理 Worker、只保留最新一次请求。
-import type { IconRecord, Point, SketchMatch, SketchSource, WorkerRequest, WorkerResponse } from '../types';
-import { rasterizeSvg } from './raster';
+// 页面这一侧的手绘搜索：管理 Worker，只保留最新一次请求。
+import type { Point, SearchTiming, SketchMatch, WorkerRequest, WorkerResponse } from '../types.ts';
 
 export interface SketchQuery {
   strokes: Point[][];
@@ -18,51 +17,35 @@ export class SketchSearch {
   private similarId = 0;
   private similarQuery: { index: number; limit: number } | null = null;
 
+  /** base：存放 sketch-fit.bin / sketch-framed.bin 的目录地址 */
   constructor(
-    icons: IconRecord[],
+    base: string,
     handlers: {
-      onReady(indexed: number): void;
-      onResult(matches: SketchMatch[]): void;
-      onSimilar(matches: SketchMatch[]): void;
+      onReady(indexed: number, ms: number): void;
+      onResult(matches: SketchMatch[], timing: SearchTiming): void;
+      onSimilar(matches: SketchMatch[], timing: SearchTiming): void;
       onError(message: string): void;
     },
   ) {
     this.worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
       if (data.type === 'ready') {
         this.ready = true;
-        handlers.onReady(data.indexed);
+        handlers.onReady(data.indexed, data.ms);
       } else if (data.type === 'error') {
         this.busy = false;
         handlers.onError(data.message);
       } else if (data.type === 'similar') {
         // 只回报最近一次查询
-        if (data.requestId === this.similarId) handlers.onSimilar(data.matches);
+        if (data.requestId === this.similarId) handlers.onSimilar(data.matches, data.timing);
       } else {
         this.busy = false;
         // 已取消的搜索不再回报
-        if (data.requestId === this.requestId) handlers.onResult(data.matches);
+        if (data.requestId === this.requestId) handlers.onResult(data.matches, data.timing);
       }
       this.flush();
     };
     this.worker.onerror = (event) => handlers.onError(event.message || '手绘搜索线程出错');
-    void this.init(icons);
-  }
-
-  private async init(icons: IconRecord[]) {
-    const sources = await Promise.all(
-      icons.map(async (icon): Promise<SketchSource> => {
-        if (icon.sketchPaths) return { paths: icon.sketchPaths };
-        if (icon.sketchFills) return { fills: icon.sketchFills };
-        try {
-          const raster = await rasterizeSvg(icon.svg);
-          return raster && { raster };
-        } catch (error) {
-          console.warn(`[findicon] ${icon.id} 无法建立手绘索引`, error);
-          return null;
-        }
-      }),
-    );
-    this.post({ type: 'init', sources });
+    this.post({ type: 'init', base });
   }
 
   private post(message: WorkerRequest) {
@@ -74,7 +57,7 @@ export class SketchSearch {
     this.flush();
   }
 
-  /** 查找与某个图标形状相近的图标；索引还没建好时会等建好再查 */
+  /** 查找与某个图标形状相近的图标；索引还没就绪时会等就绪再查 */
   similar(index: number, limit: number) {
     this.similarQuery = { index, limit };
     this.flush();

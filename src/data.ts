@@ -1,0 +1,87 @@
+// 读取图标索引（public/data/icons.json）并展开成统一的图标记录。
+// 开源图标库在索引里是紧凑形式，见 scripts/build-index.mjs 的 packLibrary。
+import type { IconRecord, IconSource, IconStyle } from './types.ts';
+
+export interface Library {
+  id: string;
+  name: string;
+  url: string;
+  version: string;
+  license: string;
+}
+
+interface PackedIcon {
+  n: string;
+  t: string[];
+  c: string[];
+  b: string;
+  w?: number;
+  l?: string;
+  s?: IconStyle;
+}
+
+interface PackedLibrary extends Library {
+  defaults: { license: string; style: IconStyle };
+  wraps: string[];
+  icons: PackedIcon[];
+}
+
+interface IndexFile {
+  zh: Record<string, string[]>;
+  custom: IconRecord[];
+  libraries: PackedLibrary[];
+}
+
+/** 开源图标：完整的 SVG 用到时才拼出来，不必为上万个图标各存一份 */
+class LibraryIcon implements IconRecord {
+  id: string;
+  source: IconSource;
+  name: string;
+  tags: string[];
+  categories: string[];
+  license: string;
+  style: IconStyle;
+  nameZh: string[];
+  private wrap: string;
+  private body: string;
+
+  constructor(library: PackedLibrary, icon: PackedIcon, chinese: (words: string[]) => string[]) {
+    this.id = `${library.id}:${icon.n}`;
+    this.source = library.id as IconSource;
+    this.name = icon.n;
+    this.categories = icon.c;
+    this.license = icon.l ?? library.defaults.license;
+    this.style = icon.s ?? library.defaults.style;
+    this.wrap = library.wraps[icon.w ?? 0];
+    this.body = icon.b;
+    // 官方只有英文名和英文标签，按词表补上中文
+    this.nameZh = chinese([icon.n, ...icon.n.split('-')]);
+    this.tags = [...icon.t, ...chinese([...icon.t, ...icon.c])];
+  }
+
+  get svg() {
+    return `${this.wrap}${this.body}</svg>`;
+  }
+}
+
+export async function loadIcons(url: string): Promise<{ icons: IconRecord[]; libraries: Library[] }> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`图标索引加载失败（${response.status}）`);
+  const index: IndexFile = await response.json();
+
+  const chinese = (words: string[]) => {
+    const found = new Set<string>();
+    for (const word of words) {
+      const translations = index.zh[word.toLowerCase()];
+      if (translations) for (const translation of translations) found.add(translation);
+    }
+    return [...found];
+  };
+
+  // 顺序必须和手绘索引一致：自有图标、然后各个开源库
+  const icons: IconRecord[] = [...index.custom];
+  for (const library of index.libraries) {
+    for (const icon of library.icons) icons.push(new LibraryIcon(library, icon, chinese));
+  }
+  return { icons, libraries: index.libraries };
+}
