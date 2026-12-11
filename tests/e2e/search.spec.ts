@@ -137,3 +137,37 @@ test('橡皮擦：擦掉画错的一段，可以撤销；擦光后自动回到�
   await page.click('#undo');
   await expect(page.locator('#status')).toContainText('手绘匹配');
 });
+
+test('调线条粗细：预览和导出的 SVG 都跟着变，换图标后保留，填充图标不显示', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openApp(page);
+  await waitForAll(page);
+  const width = () => page.locator('#detail-preview svg').getAttribute('stroke-width');
+
+  await page.goto('./?icon=lucide:heart');
+  await expect(page.locator('#stroke-row')).toBeVisible();
+  await expect(page.locator('#stroke-value')).toHaveText('2（原始）');
+  await expect(page.locator('#stroke-reset')).toBeDisabled();
+  await page.locator('#stroke-width').fill('1.25');
+  expect(await width()).toBe('1.25');
+  await expect(page.locator('#stroke-value')).toHaveText('1.25（原始 2）');
+  await page.click('[data-format=svg]');
+  await page.click('#copy');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('stroke-width="1.25"');
+
+  // 换到另一个图标库：粗细保留，于是两个库一样粗
+  await page.goto('./?icon=lucide:heart');
+  await page.locator('#stroke-width').fill('1.5');
+  await page.click('#similar-find');
+  await page.locator('.similar-cell').first().click();
+  await expect(page.locator('#detail-id')).not.toHaveText('lucide:heart');
+  if (await page.locator('#stroke-row').isVisible()) expect(await width()).toBe('1.5');
+
+  await page.click('#stroke-reset');
+  await expect(page.locator('#stroke-reset')).toBeDisabled();
+
+  // 填充画的图标没有这一行
+  await page.goto('./?icon=phosphor:heart');
+  await expect(page.locator('#detail-id')).toHaveText('phosphor:heart');
+  await expect(page.locator('#stroke-row')).toBeHidden();
+});

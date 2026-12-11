@@ -652,6 +652,14 @@ button {
   border-radius: 8px;
 }
 
+.range {
+  flex: 1;
+  min-width: 100px;
+  max-width: 180px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .hex[aria-invalid='true'] {
   border-color: #ef4444;
 }

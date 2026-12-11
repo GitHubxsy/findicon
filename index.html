@@ -97,6 +97,12 @@
         <input id="color-hex" class="hex" type="text" maxlength="24" placeholder="#色值" title="输入或粘贴色值，例如 #1A73E8 或 rgb(26, 115, 232)" aria-label="色值，可以粘贴品牌色" autocomplete="off" spellcheck="false" />
         <div id="recent-colors" class="swatches" role="group" aria-label="最近用过的颜色"></div>
       </div>
+      <div id="stroke-row" class="colors" hidden>
+        <label class="colors-label" for="stroke-width">粗细</label>
+        <input id="stroke-width" class="range" type="range" min="0.5" max="3" step="0.25" title="线条粗细。不同图标库调成一样粗，放在一起更协调" />
+        <span id="stroke-value" class="muted"></span>
+        <button id="stroke-reset" class="button small" type="button">还原</button>
+      </div>
       <div class="colors export">
         <span class="colors-label">格式</span>
         <div class="filters" role="group" aria-label="导出格式">

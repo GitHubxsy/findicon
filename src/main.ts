@@ -6,6 +6,7 @@ import { renderPng } from './export-png.ts';
 import { isLight, parseColor, recolor } from './recolor.ts';
 import { SketchSearch } from './sketch/client.ts';
 import { decodeSketch, encodeSketch } from './sketch-url.ts';
+import { restroke, strokeWidthOf } from './stroke-width.ts';
 import type { IconRecord, IconSource, SearchTiming, SketchMatch } from './types.ts';
 
 type SourceFilter = 'all' | IconSource;
@@ -78,6 +79,8 @@ let rendered = 0;
 let selected: IconRecord | null = null;
 /** 当前选的颜色，对预览、复制、下载都生效，切换图标时保留 */
 let color: string | null = null;
+/** 选定的线条粗细（按 24×24 的画布算）；null 表示各图标保持原样。换图标时保留，方便调成一样粗 */
+let thickness: number | null = null;
 let sketchReady = false;
 let toastTimer = 0;
 let openWhenLoaded = -1;
@@ -288,8 +291,20 @@ const observer = new IntersectionObserver(
   { rootMargin: '800px' },
 );
 
-/** 按当前颜色输出的 SVG */
-const coloredSvg = (icon: IconRecord) => recolor(icon.svg, color);
+/** 按当前颜色和粗细输出的 SVG */
+const coloredSvg = (icon: IconRecord) => recolor(restroke(icon.svg, thickness), color);
+
+/** 粗细滑块：只有用描边画的图标才显示 */
+function renderStroke() {
+  if (!selected) return;
+  const original = strokeWidthOf(selected.svg);
+  $('#stroke-row').hidden = original === null;
+  if (original === null) return;
+  const width = thickness ?? original;
+  $<HTMLInputElement>('#stroke-width').value = String(width);
+  $('#stroke-value').textContent = width === original ? `${width}（原始）` : `${width}（原始 ${Number(original.toFixed(2))}）`;
+  $<HTMLButtonElement>('#stroke-reset').disabled = thickness === null;
+}
 
 function renderColor() {
   if (!selected) return;
@@ -510,6 +525,7 @@ function dropMissingIcon() {
 function openDetail(icon: IconRecord, history: 'push' | 'replace' | 'keep' = 'replace') {
   selected = icon;
   renderColor();
+  renderStroke();
   renderFavorite();
   // 相似图标不自动查，点「查找相似图标」才开始
   $('#similar').textContent = '';
@@ -687,6 +703,17 @@ function bindEvents() {
   hex.addEventListener('change', () => {
     if (parseColor(hex.value)) rememberColor();
     hex.blur();
+    renderColor();
+  });
+
+  $<HTMLInputElement>('#stroke-width').addEventListener('input', (event) => {
+    thickness = Number((event.target as HTMLInputElement).value);
+    renderStroke();
+    renderColor();
+  });
+  $('#stroke-reset').addEventListener('click', () => {
+    thickness = null;
+    renderStroke();
     renderColor();
   });
 
