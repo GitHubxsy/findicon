@@ -8,6 +8,10 @@
 
 ![功能演示：关键词搜索、手绘搜索、换色、复制为图片、查找相似图标](docs/demo.gif)
 
+看到一个图标想找同款，把截图贴进来就行：
+
+![贴图找图标：把截图拖进手绘框，图片变成草图，找到形状最像的图标](docs/demo-image.gif)
+
 共一万两千多个图标，来自五个开源图标库和你自己的图标：
 
 - [Lucide](https://lucide.dev)：2181 个，线性。
@@ -75,7 +79,7 @@ pnpm dev
 | `pnpm index` | 手动重新生成图标索引和手绘索引 |
 | `pnpm bench:image` | 贴图找图标的基准：把图标画成几种底色、大小的图片，看用图片找时它自己排第几 |
 | `pnpm bench:sketch` | 手绘识别基准：42 种常见图标的画法（每种另有 8 份潦草版本），看想找的图标排第几 |
-| `pnpm demo` | 重新录制上面的演示动图（需要先 `pnpm build`，本机要有 ffmpeg 和 Chrome） |
+| `pnpm demo` | 重新录制上面的演示动图（需要先 `pnpm build`，本机要有 ffmpeg 和 Chrome）；`pnpm demo image` 录制贴图找图标的那一张 |
 | `pnpm fetch:lucide-meta` | 升级 `lucide-static` 后，重新拉取 Lucide 的分类数据 |
 
 开源图标数据来自 npm 包 `lucide-static`、`@tabler/icons`、`@phosphor-icons/core`、`heroicons` 和 `bootstrap-icons`，升级图标库只需升级对应的包。

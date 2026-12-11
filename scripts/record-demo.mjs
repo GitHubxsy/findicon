@@ -1,8 +1,8 @@
-// 录制 README 里的功能演示动图 docs/demo.gif。
-// 用法：先 pnpm build，再 pnpm demo（需要本机有 ffmpeg；浏览器默认用系统的 Chrome，可用 PW_CHANNEL 指定）。
+// 录制 README 里的功能演示动图 docs/demo.gif；加参数 image 则录制贴图找图标的 docs/demo-image.gif。
+// 用法：先 pnpm build，再 pnpm demo 或 pnpm demo image（需要本机有 ffmpeg；浏览器默认用系统的 Chrome，可用 PW_CHANNEL 指定）。
 // 做法：在真实浏览器里按脚本操作，每一步截一帧，最后用 ffmpeg 合成 GIF。
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,8 @@ import { chromium } from '@playwright/test';
 import { shapes } from '../tests/shapes.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUTPUT = join(ROOT, 'docs/demo.gif');
+const IMAGE = process.argv[2] === 'image';
+const OUTPUT = join(ROOT, IMAGE ? 'docs/demo-image.gif' : 'docs/demo.gif');
 const PORT = 4188;
 const SIZE = { width: 880, height: 640 };
 /** 画线、移动鼠标时每帧的时长（秒） */
@@ -94,6 +95,80 @@ await page.evaluate(() => {
 });
 await page.mouse.move(cursor.x, cursor.y);
 
+/** 贴图找图标：一张「截图」拖进手绘框，变成草图，找到同款 */
+async function imageDemo() {
+  // 当作截图的图片：蓝底白色购物车
+  const svg = readFileSync(join(ROOT, 'node_modules/@tabler/icons/icons/outline/shopping-cart.svg'), 'utf8').replaceAll('currentColor', '#ffffff');
+  const png = await page.evaluate(async (source) => {
+    const image = new Image();
+    image.src = `data:image/svg+xml,${encodeURIComponent(source)}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 240;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#2563eb';
+    context.fillRect(0, 0, 240, 240);
+    context.drawImage(image, 50, 50, 140, 140);
+    return canvas.toDataURL('image/png');
+  }, svg);
+  await page.addStyleTag({
+    content: `#demo-shot { position: fixed; z-index: 9997; width: 132px; padding: 8px 8px 4px; font-size: 13px; text-align: center; color: #52525b;
+      background: #fff; border-radius: 14px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.28); pointer-events: none; }
+      #demo-shot img { display: block; width: 100%; border-radius: 8px; margin-bottom: 4px; }`,
+  });
+  const place = (x, y) =>
+    page.evaluate(([left, top]) => {
+      const card = document.querySelector('#demo-shot');
+      card.style.left = `${left - 74}px`;
+      card.style.top = `${top - 80}px`;
+    }, [x, y]);
+  await caption('看到一个图标，想找同款？');
+  await shot(1.2);
+  await page.evaluate((source) => {
+    const card = document.createElement('div');
+    card.id = 'demo-shot';
+    card.innerHTML = `<img src="${source}" alt="" />截图`;
+    document.documentElement.append(card);
+  }, png);
+  const from = { x: 600, y: 330 };
+  await place(from.x, from.y);
+  await caption('截个图');
+  await shot(1.4);
+
+  await caption('粘贴进来（Ctrl+V），或者拖进手绘框');
+  await moveTo(from.x, from.y, 6);
+  await shot(0.6);
+  const pad = await page.locator('#pad').boundingBox();
+  const to = { x: pad.x + pad.width / 2, y: pad.y + pad.height / 2 };
+  for (let i = 1; i <= 12; i++) {
+    const t = i / 12;
+    const eased = t * t * (3 - 2 * t);
+    const x = from.x + (to.x - from.x) * eased;
+    const y = from.y + (to.y - from.y) * eased;
+    await page.mouse.move(x, y);
+    await place(x, y);
+    await shot();
+  }
+  cursor = to;
+  await shot(0.4);
+  await page.evaluate(async (source) => {
+    document.querySelector('#demo-shot').remove();
+    const data = new DataTransfer();
+    data.items.add(new File([await (await fetch(source)).blob()], 'shot.png', { type: 'image/png' }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+  }, png);
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('手绘匹配') && document.querySelector('.cell .name')?.textContent === 'shopping-cart');
+  await page.waitForTimeout(200);
+  await caption('图片变成草图，找到形状最像的图标');
+  await shot(2.6);
+  await caption('草图可以接着改；图片只在浏览器里处理，不上传');
+  await shot(2.2);
+  await caption('');
+  await clickOn('.cell', 2.4);
+}
+
+if (IMAGE) await imageDemo();
+else {
 // 1. 关键词搜索
 await caption('findicon：一万两千多个图标，搜得到也画得到');
 await shot(1.6);
@@ -148,6 +223,7 @@ await clickOn('#similar-find', 0.2);
 await page.waitForSelector('.similar-cell');
 await page.locator('#similar').scrollIntoViewIfNeeded();
 await shot(2.6);
+}
 
 await browser.close();
 server.kill();
