@@ -25,7 +25,8 @@ test('搜索词、来源、打开的图标写进网址，刷新后回到原样',
   // 刷新后关掉详情：只去掉网址里的图标，不离开页面
   await page.click('#detail [data-close]');
   await expect(page.locator('#detail')).toBeHidden();
-  expect(search(page).get('icon')).toBeNull();
+  // 网址是在对话框关闭事件里改的，比对话框消失晚一点
+  await expect.poll(() => search(page).get('icon')).toBeNull();
   expect(search(page).get('q')).toBe('下载');
 
   // 清掉条件后网址也恢复干净
