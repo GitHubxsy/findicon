@@ -13,7 +13,7 @@ const MAX_LENGTH = 1500;
 const MAX_DECODE = 6000;
 
 /** 去掉基本在一条直线上的点（Ramer–Douglas–Peucker），偏差不超过 tolerance */
-function simplify(points: Point[], tolerance: number): Point[] {
+export function simplify(points: Point[], tolerance: number): Point[] {
   if (points.length < 3) return points;
   const [ax, ay] = points[0];
   const [bx, by] = points[points.length - 1];

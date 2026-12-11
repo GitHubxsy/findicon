@@ -168,7 +168,7 @@ export class DrawPad {
   load(strokes: Point[][]) {
     this.active = null;
     this.rubbing = false;
-    if (this.strokes.length) this.history.push(this.strokes);
+    if (this.strokes.length || strokes.length) this.history.push(this.strokes);
     this.strokes = strokes;
     this.changed();
   }

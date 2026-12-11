@@ -5,6 +5,7 @@ import { DrawPad, FRAME } from './draw-pad.ts';
 import { renderPng } from './export-png.ts';
 import { isLight, parseColor, recolor } from './recolor.ts';
 import { SketchSearch } from './sketch/client.ts';
+import { imageToStrokes } from './sketch/from-image.ts';
 import { decodeSketch, encodeSketch } from './sketch-url.ts';
 import { restroke, strokeWidthOf } from './stroke-width.ts';
 import type { IconRecord, IconSource, SearchTiming, SketchMatch } from './types.ts';
@@ -151,6 +152,32 @@ function setEraser(on: boolean) {
   pad.setEraser(on);
   $('#eraser').setAttribute('aria-pressed', String(on));
 }
+
+/** 贴图找图标：把图片里的图标变成笔画放到手绘板上，之后和手画的一样（可以接着改、撤销、分享） */
+async function useImage(file: Blob) {
+  const image = new Image();
+  image.src = URL.createObjectURL(file);
+  try {
+    await image.decode();
+    // 缩到 256 以内再处理：够认出形状，大图也不慢
+    const scale = 256 / Math.max(image.naturalWidth, image.naturalHeight, 1);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const strokes = imageToStrokes(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, FRAME);
+    if (!strokes.length) return showToast('没能从图片里认出图标，换一张背景干净的试试');
+    pad.load(strokes);
+    showToast('已把图片转成草图，可以接着改');
+  } catch {
+    showToast('这张图片打不开');
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
+}
+
+const imageIn = (data: DataTransfer | null) => [...(data?.files ?? [])].find((file) => file.type.startsWith('image/'));
 
 function showToast(message: string) {
   // 弹窗打开时提示要放进弹窗里，否则会被弹窗的遮罩盖在下面
@@ -640,6 +667,30 @@ function bindEvents() {
   $('#undo').addEventListener('click', () => pad.undo());
   $('#clear').addEventListener('click', () => pad.clear());
   $('#eraser').addEventListener('click', () => setEraser(!pad.erasing));
+
+  // 贴图：选文件、粘贴、拖进手绘框
+  const imageFile = $<HTMLInputElement>('#image-file');
+  $('#image').addEventListener('click', () => imageFile.click());
+  imageFile.addEventListener('change', () => {
+    if (imageFile.files?.[0]) void useImage(imageFile.files[0]);
+    imageFile.value = '';
+  });
+  addEventListener('paste', (event) => {
+    const file = imageIn(event.clipboardData);
+    if (!file) return;
+    event.preventDefault();
+    void useImage(file);
+  });
+  const panel = $('#draw-panel');
+  panel.addEventListener('dragover', (event) => {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  });
+  panel.addEventListener('drop', (event) => {
+    const file = imageIn(event.dataTransfer);
+    if (!file) return;
+    event.preventDefault();
+    void useImage(file);
+  });
 
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-source]')) {
     button.addEventListener('click', () => {

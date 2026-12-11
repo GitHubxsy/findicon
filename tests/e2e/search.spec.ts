@@ -171,3 +171,61 @@ test('调线条粗细：预览和导出的 SVG 都跟着变，换图标后保留
   await expect(page.locator('#detail-id')).toHaveText('phosphor:heart');
   await expect(page.locator('#stroke-row')).toBeHidden();
 });
+
+test('贴图找图标：选一张图片或粘贴，图片变成草图并找到对应图标', async ({ page }) => {
+  await openApp(page);
+  await waitForSketch(page);
+  await waitForAll(page);
+  // 把一个图标画成蓝底白图标的 PNG，当作截图
+  const png = (id: string) =>
+    page.evaluate(async (id) => {
+      history.replaceState(null, '', `?icon=${id}`);
+      dispatchEvent(new PopStateEvent('popstate'));
+      const svg = document.querySelector('#detail-preview svg')!.outerHTML.replaceAll('currentColor', '#ffffff');
+      (document.querySelector('#detail [data-close]') as HTMLElement).click();
+      const image = new Image();
+      image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 120;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#2563eb';
+      context.fillRect(0, 0, 120, 120);
+      context.drawImage(image, 50, 20, 56, 56);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }, id);
+
+  const umbrella = Buffer.from(await png('lucide:umbrella'), 'base64');
+  await page.setInputFiles('#image-file', { name: 'shot.png', mimeType: 'image/png', buffer: umbrella });
+  await expect(page.locator('#toast')).toHaveText('已把图片转成草图，可以接着改');
+  await expect(page.locator('#status')).toContainText('手绘匹配');
+  await expect.poll(() => names(page, 5)).toContain('umbrella');
+  await expect(page.locator('#pad-hint')).toBeHidden();
+  // 和手画的一样：写进网址，可以撤销
+  await expect.poll(() => new URL(page.url()).searchParams.get('draw')).toMatch(/^v1\./);
+  await page.click('#undo');
+  await expect(page.locator('#status')).toContainText('共 ');
+
+  // 粘贴
+  const bell = await png('lucide:bell');
+  await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], 'paste.png', { type: 'image/png' }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+  }, bell);
+  await expect.poll(() => names(page, 5)).toContain('bell');
+
+  // 认不出东西的图片：给出提示，画板不变
+  const blank = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 50;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, 50, 50);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.setInputFiles('#image-file', { name: 'blank.png', mimeType: 'image/png', buffer: Buffer.from(blank, 'base64') });
+  await expect(page.locator('#toast')).toContainText('没能从图片里认出图标');
+  await expect.poll(() => names(page, 5)).toContain('bell');
+});

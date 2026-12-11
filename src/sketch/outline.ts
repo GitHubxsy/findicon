@@ -6,7 +6,7 @@ import { distanceField } from './grid.ts';
 const THICK_HALF_WIDTH = 5.5;
 
 /** Zhang–Suen 细化：把墨迹收缩成 1 像素宽的骨架 */
-function thin(source: Uint8Array, size: number) {
+export function thin(source: Uint8Array, size: number) {
   const mask = source.slice();
   const drop: number[] = [];
   let changed = true;

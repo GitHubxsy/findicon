@@ -42,12 +42,14 @@
       <aside id="draw-panel" class="draw-panel" aria-label="手绘搜索">
         <div class="pad">
           <canvas id="pad" aria-label="手绘画布：在这里画出图标的大致形状"></canvas>
-          <p id="pad-hint" class="pad-hint">在这里画出图标的大致形状<br />比如圆、箭头、下载</p>
+          <p id="pad-hint" class="pad-hint">在这里画出图标的大致形状<br />比如圆、箭头、下载<br />也可以粘贴或拖入一张图片</p>
         </div>
         <div class="pad-actions">
           <button id="undo" class="button small" type="button" disabled>撤销</button>
           <button id="eraser" class="button small" type="button" aria-pressed="false" title="橡皮擦：在画错的地方拖动，擦掉那一段" disabled>橡皮</button>
           <button id="clear" class="button small" type="button" disabled>清空</button>
+          <button id="image" class="button small" type="button" title="用图片找图标：选一张含图标的图片或截图，也可以直接粘贴（Ctrl+V）或拖进手绘框">贴图</button>
+          <input id="image-file" type="file" accept="image/*" hidden />
           <label class="switch" title="开启：忽略画在哪里、画多大；关闭：位置和大小也参与比较">
             <input id="fit" type="checkbox" checked />
             自动适配
