@@ -131,7 +131,12 @@ const sketch = new SketchSearch(DATA_URL, DATA_VERSION, DATA_CHUNKS, {
   },
 });
 
+function revealFirstResult() {
+  if (window.scrollY && matchMedia('(min-width: 761px)').matches) window.scrollTo(0, 0);
+}
+
 const pad = new DrawPad($<HTMLCanvasElement>('#pad'), () => {
+  if (!loadingDraw) revealFirstResult();
   $('#pad-hint').hidden = pad.strokes.length > 0;
   const blank = pad.strokes.length === 0;
   $<HTMLButtonElement>('#undo').disabled = !pad.canUndo;
@@ -654,8 +659,38 @@ async function copyPng(icon: IconRecord) {
   }
 }
 
+function bindGridDisplay() {
+  const size = $<HTMLInputElement>('#grid-size');
+  const names = $<HTMLInputElement>('#show-names');
+  const [saved, mode] = storage.load('grid');
+  if (saved) size.value = saved;
+  names.checked = mode !== 'icons';
+  function render() {
+    grid.style.setProperty('--glyph', `${size.value}px`);
+    grid.classList.toggle('icons-only', !names.checked);
+    $('#grid-value').textContent = `${size.value} px`;
+  }
+  render();
+  size.addEventListener('input', render);
+  for (const control of [size, names]) {
+    control.addEventListener('change', () => {
+      render();
+      storage.save('grid', [size.value, names.checked ? 'names' : 'icons']);
+    });
+  }
+}
+
 function bindEvents() {
+  bindGridDisplay();
+  addEventListener('keydown', (event) => {
+    if (event.key !== '/' || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
+        detail.open || about.open || event.target instanceof HTMLInputElement) return;
+    event.preventDefault();
+    queryInput.focus();
+    queryInput.select();
+  });
   queryInput.addEventListener('input', () => {
+    revealFirstResult();
     update();
     syncUrl();
   });

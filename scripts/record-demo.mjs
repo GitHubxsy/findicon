@@ -13,7 +13,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const IMAGE = process.argv[2] === 'image';
 const OUTPUT = join(ROOT, IMAGE ? 'docs/demo-image.gif' : 'docs/demo.gif');
 const PORT = 4188;
-const SIZE = { width: 880, height: 640 };
+const SIZE = { width: 1280, height: 760 };
 /** 画线、移动鼠标时每帧的时长（秒） */
 const STEP = 0.05;
 

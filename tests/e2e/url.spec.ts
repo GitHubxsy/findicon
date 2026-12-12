@@ -43,8 +43,9 @@ test('后退键关掉详情而不是离开页面，列表不跳动；前进重�
   const top = () => page.evaluate(() => document.querySelectorAll('.cell')[40].getBoundingClientRect().top);
   const before = await top();
 
-  // 点屏幕中间看得见的那个图标（按序号点的话测试工具会先把它滚进视野）
-  const visible = await page.evaluate(() => document.elementFromPoint(innerWidth * 0.6, innerHeight * 0.5)!.closest('.cell')!.getBoundingClientRect());
+  // 从中间区域选一个完整格子，避免固定坐标刚好落在网格间距里。
+  const visible = await page.evaluate(() => Array.from(document.querySelectorAll('.cell'), (cell) => cell.getBoundingClientRect())
+    .find((rect) => rect.top >= innerHeight * 0.4 && rect.bottom <= innerHeight * 0.7)!);
   await page.mouse.click(visible.x + visible.width / 2, visible.y + visible.height / 2);
   await expect(page.locator('#detail')).toBeVisible();
   const id = await page.locator('#detail-id').textContent();
@@ -68,7 +69,7 @@ test('后退键关掉详情而不是离开页面，列表不跳动；前进重�
   // 点 × 关掉也等于后退一步：再后退就离开页面了
   await page.click('#detail [data-close]');
   await expect(page.locator('#detail')).toBeHidden();
-  expect(search(page).get('icon')).toBeNull();
+  await expect.poll(() => search(page).get('icon')).toBeNull();
   await page.goBack();
   expect(page.url()).toBe('about:blank');
 });
