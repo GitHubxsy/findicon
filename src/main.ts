@@ -746,7 +746,11 @@ function bindEvents() {
   $('#favorite').addEventListener('click', () => selected && toggleFavorite(selected));
   // 在「收藏 / 最近使用」视图里改动后，关掉详情时刷新列表
   detail.addEventListener('close', () => {
+    // close 是异步事件，快速前进或重新打开时，旧弹窗的事件不能操作新弹窗。
+    if (detail.open) return;
     if (view !== 'all') update();
+    // 浏览器后退触发的关闭，网址已经恢复，无需再改历史记录。
+    if (!new URLSearchParams(location.search).has('icon')) return;
     // 详情是从列表点开的：退回点开之前的那条历史；是直接从链接打开的：只把网址里的图标去掉
     if (history.state?.detail) history.back();
     else syncUrl();

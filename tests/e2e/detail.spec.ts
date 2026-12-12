@@ -100,6 +100,7 @@ test('收藏和最近使用：存在浏览器里，刷新后还在', async ({ pa
   await expect(page.locator('#favorite')).toHaveText('★ 已收藏');
   await page.click('#copy');
   await page.click('#detail [data-close]');
+  await expect(page).toHaveURL((url) => !url.searchParams.has('icon'));
 
   await openIcon(page, 'star');
   await page.click('#copy');

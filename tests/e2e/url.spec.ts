@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { draw, names, openApp, origins, shapes, waitForAll, waitForSketch } from './helpers';
+import { draw, names, openApp, origins, shapes, waitForAll } from './helpers';
 
 const search = (page: import('@playwright/test').Page) => new URL(page.url()).searchParams;
 
@@ -108,22 +108,23 @@ test('带着搜索词打开时不会先闪一下全部图标', async ({ page }) 
 
 test('手绘的草图写进网址：刷新或把链接发给别人，画板和结果都一样', async ({ page, context }) => {
   await openApp(page);
-  await waitForSketch(page);
+  await waitForAll(page);
   await draw(page, shapes.download);
   await expect.poll(() => names(page, 3)).toContain('download');
+  // 等最后一笔写入网址，避免在机器较慢时取到前一笔的链接。
+  await expect.poll(() => search(page).get('draw')?.split('.').length).toBe(shapes.download.length + 1);
   const found = await names(page, 5);
-  await expect.poll(() => search(page).get('draw')).toMatch(/^v1\./);
   const link = page.url();
   expect(link.length).toBeLessThan(400);
 
   // 别人打开同一个链接
   const other = await context.newPage();
   await other.goto(link);
+  await waitForAll(other);
   await expect(other.locator('#status')).toContainText('手绘匹配');
   // 网址里的草图精度略低，个别名次可能微调，但找到的应该是同一批图标
   await expect.poll(() => names(other, 1)).toEqual(found.slice(0, 1));
-  const shared = (await names(other, 5)).filter((name) => found.includes(name));
-  expect(shared.length).toBeGreaterThanOrEqual(4);
+  await expect.poll(async () => (await names(other, 5)).filter((name) => found.includes(name)).length).toBeGreaterThanOrEqual(4);
   await expect(other.locator('#pad-hint')).toBeHidden();
   await expect(other.locator('#clear')).toBeEnabled();
   // 画板上确实画着东西
