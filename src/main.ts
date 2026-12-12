@@ -132,7 +132,7 @@ const sketch = new SketchSearch(DATA_URL, DATA_VERSION, DATA_CHUNKS, {
 });
 
 function revealFirstResult() {
-  if (window.scrollY && matchMedia('(min-width: 761px)').matches) window.scrollTo(0, 0);
+  if (window.scrollY) window.scrollTo(0, 0);
 }
 
 const pad = new DrawPad($<HTMLCanvasElement>('#pad'), () => {
@@ -684,7 +684,7 @@ function bindEvents() {
   bindGridDisplay();
   addEventListener('keydown', (event) => {
     if (event.key !== '/' || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
-        detail.open || about.open || event.target instanceof HTMLInputElement) return;
+        detail.open || about.open || event.target === queryInput) return;
     event.preventDefault();
     queryInput.focus();
     queryInput.select();
