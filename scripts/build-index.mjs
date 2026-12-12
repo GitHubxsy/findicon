@@ -373,11 +373,11 @@ export async function buildIndex() {
     );
     indexed += await buildSketchIndex(
       [
-        { key: 'custom', cache: false, sources: chunk.custom.map((icon) => ({ id: icon.id, svg: icon.svg })) },
+        { key: 'custom', cache: false, sources: chunk.custom.map(({ id, svg, style }) => ({ id, svg, style })) },
         ...chunk.libraries.map((library) => ({
           key: `${library.id}-${library.version}`,
           cache: true,
-          sources: library.icons.map((icon) => ({ id: `${library.id}:${icon.name}`, ...icon.sketch })),
+          sources: library.icons.map((icon) => ({ id: `${library.id}:${icon.name}`, style: icon.style, ...icon.sketch })),
         })),
       ],
       OUTPUT_DIR,

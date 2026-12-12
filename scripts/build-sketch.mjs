@@ -7,9 +7,10 @@ import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { encodeShapes } from '../src/sketch/format.ts';
 import { traceOutline } from '../src/sketch/outline.ts';
 import { packShape } from '../src/sketch/pack.ts';
+import { restroke } from '../src/stroke-width.ts';
 
 /** 改了栅格化或形状算法后加一，让旧缓存失效 */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 3;
 const SIZE = 72;
 const PADDING = 4;
 
@@ -70,7 +71,10 @@ const rawContext = raw.getContext('2d');
  * 任意 SVG（自有图标）：不管是填充还是描边、viewBox 是多少，先整体渲染找到图形实际占的范围，
  * 再放大到占满画面渲染一次（这样粗细判断不受留白多少影响），然后转成细线。
  */
-async function svgPoints(svg) {
+async function svgPoints(source) {
+  // 先统一到 24×24 下的 1.5（Heroicons 原始宽度），再测边界、细化。
+  // 与直接描路径不同，这里还要取骨架，过细会让缩放后的斜线断开。
+  const svg = source.style === 'stroke' ? restroke(source.svg, 1.5) : source.svg;
   const draw = async (size, x, y) => {
     rawContext.clearRect(0, 0, SIZE, SIZE);
     rawContext.drawImage(await loadImage(Buffer.from(resizeSvg(svg, size))), x, y, size, size);
@@ -115,7 +119,7 @@ async function packIcon(source) {
       ? strokePoints(source.paths)
       : source.fills
         ? fillPoints(source.fills)
-        : await svgPoints(source.svg);
+        : await svgPoints(source);
     return { fit: packShape(points, true, SIZE), framed: packShape(points, false, SIZE) };
   } catch (error) {
     console.warn(`[findicon] ${source.id} 无法建立手绘索引：${error.message}`);
@@ -125,7 +129,7 @@ async function packIcon(source) {
 
 /**
  * groups：[{ key, cache, sources }]，sources 与图标顺序一一对应，
- * 每项是 { id, paths } / { id, fills } / { id, svg }，或只有 id（不进索引）。
+ * 每项是 { id, paths } / { id, fills } / { id, svg, style }，或只有 id（不进索引）。
  */
 export async function buildSketchIndex(groups, outputDir, cacheDir, name) {
   const packed = [];
