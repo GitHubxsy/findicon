@@ -4,8 +4,20 @@
 const CACHE = 'findicon';
 const MAX_ASSETS = 24;
 
-self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('install', (event) => event.waitUntil(install()));
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+async function install() {
+  const cache = await caches.open(CACHE);
+  if (!(await cache.match('./'))) {
+    // 首次访问的请求早于注册，fetch 事件接不到。复用浏览器刚取回的 HTTP 缓存，
+    // 整组写入成功后再接管，避免断网时只有页面却缺脚本、图标或手绘索引。
+    const response = await fetch('./offline.json', { cache: 'no-cache' });
+    const files = await response.json();
+    await cache.addAll(files.map((file) => new Request(file, { cache: 'force-cache' })));
+  }
+  await self.skipWaiting();
+}
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;

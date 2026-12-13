@@ -26,6 +26,11 @@ export async function renderPng(svg: string, size: number): Promise<Blob> {
   context.drawImage(await loadSvg(svg, size), 0, 0, size, size);
 
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('PNG 生成失败'))), 'image/png');
+    canvas.toBlob((blob) => {
+      // 批量导出时及时释放位图内存，尤其是手机浏览器。
+      canvas.width = canvas.height = 0;
+      if (blob) resolve(blob);
+      else reject(new Error('PNG 生成失败'));
+    }, 'image/png');
   });
 }

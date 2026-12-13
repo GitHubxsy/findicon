@@ -1,16 +1,20 @@
 import './style.css';
 import { cellHtml, escapeHtml, sourceLabel } from './cell.ts';
-import { loadIcons, type Library } from './data.ts';
+import { loadIcons, type IconBatch, type Library } from './data.ts';
 import { DrawPad, FRAME } from './draw-pad.ts';
 import { renderPng } from './export-png.ts';
+import { exportZip } from './export-zip.ts';
+import { keywordMatcher } from './keywords.ts';
 import { isLight, parseColor, recolor } from './recolor.ts';
+import { bindSelection } from './selection.ts';
 import { SketchSearch } from './sketch/client.ts';
 import { imageToStrokes } from './sketch/from-image.ts';
 import { decodeSketch, encodeSketch } from './sketch-url.ts';
 import { restroke, strokeWidthOf } from './stroke-width.ts';
-import type { IconRecord, IconSource, SearchTiming, SketchMatch } from './types.ts';
+import type { IconRecord, IconSource, IconStyle, SearchTiming, SketchMatch } from './types.ts';
 
 type SourceFilter = 'all' | IconSource;
+type StyleFilter = 'all' | IconStyle;
 type View = 'all' | 'favorites' | 'recent';
 type Format = 'svg' | 'png';
 
@@ -20,7 +24,7 @@ const RECENT_LIMIT = 30;
 const RECENT_COLORS = 8;
 /** 先按形状取这么多候选，再结合名称和标签重排 */
 const SIMILAR_POOL = 80;
-const STYLE_LABEL = { stroke: '线性（描边）', fill: '填充' };
+const STYLE_LABEL = { stroke: '线性', fill: '实心', duotone: '双色' };
 /** 详情里的预设颜色；null 表示保持图标原色 */
 const PALETTE: (string | null)[] = [null, '#18181b', '#71717a', '#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#4f46e5', '#a855f7', '#ffffff'];
 
@@ -37,10 +41,12 @@ const more = $('#more');
 const empty = $('#empty');
 const status = $('#status');
 const queryInput = $<HTMLInputElement>('#query');
+const styleInput = $<HTMLSelectElement>('#style-filter');
 const sketchStatus = $('#sketch-status');
 sketchStatus.textContent = '正在加载手绘索引…';
 const fitInput = $<HTMLInputElement>('#fit');
 const detail = $<HTMLDialogElement>('#detail');
+const pngSize = $<HTMLSelectElement>('#png-size');
 const about = $<HTMLDialogElement>('#about');
 const toast = $('#toast');
 
@@ -69,11 +75,27 @@ let recent = storage.load('recent');
 let recentColors = storage.load('colors').filter((value) => /^#[0-9a-f]{6}$/.test(value));
 let view: View = 'all';
 /** 导出格式，对「复制」和「下载」都生效，记在浏览器里 */
-let format: Format = storage.load('format')[0] === 'png' ? 'png' : 'svg';
+const [savedFormat, savedSize] = storage.load('format');
+let format: Format = savedFormat === 'png' ? 'png' : 'svg';
+if ([...pngSize.options].some((option) => option.value === savedSize)) pngSize.value = savedSize;
 
-let icons: IconRecord[] = [];
-let haystacks: string[] = [];
+const icons: IconRecord[] = [];
+const selection = bindSelection(grid, icons, showToast);
+let packing: AbortController | null = null;
+const libraryInfo = new Map<string, Library>();
+/** 无关键词浏览时，每个风格只列出每组的第一个版本。 */
+const catalog: Record<StyleFilter, number[]> = { all: [], stroke: [], fill: [], duotone: [] };
+const haystacks: string[] = [];
+const vocabulary = new Set<string>();
+/** 输入法上屏后才更新，拼音选词过程中保留上一组结果。 */
+let query = '';
 let source: SourceFilter = 'all';
+let style: StyleFilter = 'all';
+/** 关键词、来源、收藏或最近使用确定的范围；画板上的笔画不改变这个范围。 */
+let candidates: number[] = [];
+/** 在当前范围没有命中时，提示取消来源和个人筛选可以找到多少个。 */
+let broaderCount = 0;
+let broaderStyle: StyleFilter = 'all';
 let visible: number[] = [];
 let scores = new Map<number, number>();
 let rendered = 0;
@@ -82,7 +104,7 @@ let selected: IconRecord | null = null;
 let color: string | null = null;
 /** 选定的线条粗细（按 24×24 的画布算）；null 表示各图标保持原样。换图标时保留，方便调成一样粗 */
 let thickness: number | null = null;
-let sketchReady = false;
+let sketchChunks = 0;
 let toastTimer = 0;
 let openWhenLoaded = -1;
 /** 网址里指定要打开、但数据还没到的图标 id */
@@ -108,21 +130,25 @@ const WEIGHTS: [suffix: string, label: string][] = [
   ['-duotone', '双色'],
 ];
 /** 手绘搜索时：手绘索引里的图标 → 结果里实际显示的图标（搜「粗体」再画，出来的是粗体那个） */
-let sketchShown = new Map<number, number[]>();
+const sketchShown = new Map<number, number[]>();
+let sketchAllowed: number[] | null = null;
+
+function sketchChunkLoaded(indexed: number) {
+  sketchStatus.dataset.chunks = String(++sketchChunks);
+  sketchStatus.textContent = `已为 ${indexed} 个图标建好索引，边画边出结果`;
+  enableOfflineWhenReady();
+}
 
 // 手绘索引是独立的文件，不依赖图标数据：页面一打开就让 Worker 去下载
 const sketch = new SketchSearch(DATA_URL, DATA_VERSION, DATA_CHUNKS, {
   onReady(indexed, ms) {
-    sketchReady = true;
-    sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
     sketchStatus.dataset.ms = ms.toFixed(0);
-    sketchStatus.dataset.chunks = '1';
+    sketchChunkLoaded(indexed);
   },
   // 后面几批的手绘索引到了：正在画的话，把新到的图标也算进来
   onExtended(indexed) {
-    sketchStatus.dataset.chunks = String(Number(sketchStatus.dataset.chunks) + 1);
-    sketchStatus.textContent = `已为 ${indexed} 个图标建立手绘索引，边画边出结果。`;
-    if (isSketching()) update();
+    sketchChunkLoaded(indexed);
+    if (isSketching()) refreshResults();
   },
   onResult: showMatches,
   onSimilar: showSimilar,
@@ -143,8 +169,9 @@ const pad = new DrawPad($<HTMLCanvasElement>('#pad'), () => {
   $<HTMLButtonElement>('#clear').disabled = $<HTMLButtonElement>('#eraser').disabled = blank;
   // 没东西可擦了就回到画笔
   if (blank && pad.erasing) setEraser(false);
-  update();
-  if (loadingDraw) return;
+  // 从网址恢复时，来源和关键词也可能变了；单纯画画、擦除时复用筛选结果。
+  if (loadingDraw) return update();
+  refreshResults();
   // 画的过程中不改网址，停笔片刻后再把草图写进去
   clearTimeout(drawTimer);
   drawTimer = window.setTimeout(() => {
@@ -195,37 +222,32 @@ function showToast(message: string) {
 }
 
 /** 关键词搜索：匹配名称、标签、分类，不区分大小写；多个词需同时命中。与来源筛选叠加 */
-function filterIcons() {
-  const words = queryInput.value.toLowerCase().split(/\s+/).filter(Boolean);
+function filterIcons(library = source, collection = view, look = style) {
+  if (!query && collection === 'all') {
+    const list = catalog[look];
+    return library === 'all' ? list : list.filter((index) => icons[index].source === library);
+  }
+  const match = keywordMatcher(query, vocabulary);
   const hits: { index: number; rank: number; length: number; order: number }[] = [];
 
   icons.forEach((icon, index) => {
-    if (source !== 'all' && icon.source !== source) return;
-    if (view === 'favorites' && !favorites.has(icon.id)) return;
+    if (library !== 'all' && icon.source !== library) return;
+    if (look !== 'all' && icon.style !== look) return;
+    if (collection === 'favorites' && !favorites.has(icon.id)) return;
     // 「最近使用」里最近用过的排前面
-    const order = view === 'recent' ? recent.indexOf(icon.id) : index;
+    const order = collection === 'recent' ? recent.indexOf(icon.id) : index;
     if (order < 0) return;
-    if (!words.every((word) => haystacks[index].includes(word))) return;
-    const name = icon.name.toLowerCase();
-    const first = words[0] ?? '';
-    const nameZh = icon.nameZh ?? [];
-    const rank =
-      !first || name === first || nameZh.includes(first)
-        ? 0
-        : name.startsWith(first)
-          ? 1
-          : name.includes(first) || nameZh.some((word) => word.includes(first))
-            ? 2
-            : 3;
+    const rank = match(icon, haystacks[index]);
+    if (rank === null) return;
     // 同档里名字更短的更可能是「本体」（heart 排在 book-heart 前面）
-    hits.push({ index, rank, length: first ? name.split('-').length : 0, order });
+    hits.push({ index, rank, length: query ? icon.name.split('-').length : 0, order });
   });
 
   const sorted = hits
     .sort((a, b) => a.rank - b.rank || a.length - b.length || a.order - b.order)
     .map((hit) => hit.index);
   // 收藏和最近使用里存的是具体哪一种粗细，照原样列出
-  if (view !== 'all') return sorted;
+  if (collection !== 'all') return sorted;
   // 同一个图标的几种粗细只留排最前的那个，其余的点开后再选
   const seen = new Set<string>();
   return sorted.filter((index) => {
@@ -235,37 +257,56 @@ function filterIcons() {
 }
 
 const isSketching = () => pad.strokes.length > 0;
+const isRestricted = () => source !== 'all' || view !== 'all' || style !== 'all';
+const isFiltered = () => isRestricted() || query !== '';
 
+/** 只在数据或筛选条件变化时重算；旧范围内尚未返回的手绘结果也要作废。 */
 function update() {
-  const base = filterIcons();
-  const filtered = source !== 'all' || view !== 'all' || queryInput.value.trim() !== '';
+  sketch.cancel();
+  sketchAllowed = null;
+  sketchShown.clear();
+  candidates = filterIcons();
+  broaderCount = 0;
+  if (!pendingChunks && !candidates.length && isRestricted()) {
+    // 优先保留所选风格；只有其他图标库也没有匹配时才建议取消风格。
+    broaderStyle = style;
+    if (source !== 'all' || view !== 'all') broaderCount = filterIcons('all', 'all').length;
+    if (!broaderCount && style !== 'all') {
+      broaderStyle = 'all';
+      broaderCount = filterIcons('all', 'all', 'all').length;
+    }
+  }
+  refreshResults();
+}
 
+function refreshResults() {
+  const filtered = isFiltered();
   if (!icons.length) {
     // 数据还没到：没有条件就保留写在 HTML 里的首屏，有条件就先清掉，免得闪一下全部图标
     if (filtered || isSketching()) show([], '正在加载…');
     return;
   }
 
-  if (isSketching() && icons.length && base.length) {
+  if (isSketching() && candidates.length) {
     // 结果由 Worker 算完后通过 showMatches 更新
     // 其他粗细不在手绘索引里：用常规那个的形状去比，结果里仍显示搜到的那一种
-    sketchShown = new Map();
-    if (filtered) {
-      for (const index of base) {
+    if (filtered && !sketchAllowed) {
+      for (const index of candidates) {
         const shape = indexById.get(groupOf(icons[index])) ?? index;
         const shown = sketchShown.get(shape);
         if (shown) shown.push(index);
         else sketchShown.set(shape, [index]);
       }
+      sketchAllowed = [...sketchShown.keys()];
     }
-    sketch.search({ strokes: pad.strokes, frame: FRAME, fit: fitInput.checked, allowed: filtered ? [...sketchShown.keys()] : null });
-    if (!sketchReady) status.textContent = '正在加载手绘索引…';
+    sketch.search({ strokes: pad.strokes, frame: FRAME, fit: fitInput.checked, allowed: sketchAllowed });
+    if (!sketchChunks) status.textContent = '正在加载手绘索引…';
     return;
   }
 
   sketch.cancel();
   scores = new Map();
-  show(base, countText(base.length, filtered));
+  show(candidates, countText(candidates.length, filtered));
 }
 
 const countText = (count: number, filtered: boolean) =>
@@ -292,22 +333,36 @@ function show(indices: number[], message: string) {
   grid.textContent = '';
   status.textContent = message;
   empty.hidden = indices.length > 0;
-  empty.textContent = pendingChunks
-    ? '这个图标库还在加载，马上就好…'
-    : isSketching()
-      ? '没有找到形状接近的图标，换个画法或放宽筛选试试。'
-    : view === 'favorites' && !favorites.size
-      ? '还没有收藏。点开图标，点「收藏」就会出现在这里。'
-      : view === 'recent' && !recent.length
-        ? '还没有使用记录。复制或下载过的图标会出现在这里。'
-        : '没有匹配的图标，换个关键词或筛选条件试试。';
+  if (!indices.length) renderEmpty();
   renderMore();
+}
+
+function renderEmpty() {
+  const note = $('#empty-note');
+  const broaden = $('#broaden');
+  broaden.hidden = !broaderCount || (!query && !isSketching() && style === 'all');
+  if (pendingChunks) note.textContent = '这个图标库还在加载，马上就好…';
+  else if (!broaden.hidden) {
+    note.textContent = style !== 'all' && broaderStyle !== style ? `没有匹配的${STYLE_LABEL[style]}图标。` : '当前筛选范围内没有匹配的图标。';
+    const kind = broaderStyle === 'all' ? '' : STYLE_LABEL[broaderStyle];
+    broaden.textContent = isSketching() ? `在全部${kind}图标中搜索` : `查看全部 ${broaderCount} 个${kind}结果`;
+  } else if (view === 'favorites' && !favorites.size) {
+    note.textContent = '还没有收藏。点开图标，点「收藏」就会出现在这里。';
+  } else if (view === 'recent' && !recent.length) {
+    note.textContent = '还没有使用记录。复制或下载过的图标会出现在这里。';
+  } else if (isSketching() && !candidates.length && query) {
+    note.textContent = '没有与关键词匹配的图标。清空搜索框即可只按草图查找。';
+  } else if (isSketching()) {
+    note.textContent = '没有找到形状接近的图标，换个画法或放宽筛选试试。';
+  } else note.textContent = '没有匹配的图标，换个关键词或筛选条件试试。';
 }
 
 function renderMore() {
   const html = visible
     .slice(rendered, rendered + BATCH)
-    .map((index) => cellHtml(icons[index], index, { favorite: favorites.has(icons[index].id), score: scores.get(index) }));
+    .map((index) => cellHtml(icons[index], index, {
+      favorite: favorites.has(icons[index].id), score: scores.get(index), picked: selection.pressed(index),
+    }));
   grid.insertAdjacentHTML('beforeend', html.join(''));
   rendered = Math.min(visible.length, rendered + BATCH);
 
@@ -328,21 +383,26 @@ const coloredSvg = (icon: IconRecord) => recolor(restroke(icon.svg, thickness), 
 
 /** 粗细滑块：只有用描边画的图标才显示 */
 function renderStroke() {
-  if (!selected) return;
-  const original = strokeWidthOf(selected.svg);
-  $('#stroke-row').hidden = original === null;
-  if (original === null) return;
+  const items = selected ? [selected] : selection.items;
+  const widths = items.map((icon) => strokeWidthOf(icon.svg)).filter((width) => width !== null);
+  $('#stroke-row').hidden = !widths.length;
+  if (!widths.length) return;
+  const original = widths[0];
   const width = thickness ?? original;
   $<HTMLInputElement>('#stroke-width').value = String(width);
-  $('#stroke-value').textContent = width === original ? `${width}（原始）` : `${width}（原始 ${Number(original.toFixed(2))}）`;
+  $('#stroke-value').textContent = selected
+    ? width === original ? `${width}（原始）` : `${width}（原始 ${Number(original.toFixed(2))}）`
+    : `${thickness ?? '原始'} · ${widths.length}/${items.length} 可调`;
   $<HTMLButtonElement>('#stroke-reset').disabled = thickness === null;
 }
 
 function renderColor() {
-  if (!selected) return;
-  const preview = $('#detail-preview');
-  preview.innerHTML = coloredSvg(selected);
-  preview.classList.toggle('dark', color !== null && isLight(color));
+  const dark = color !== null && isLight(color);
+  if (selected) {
+    const preview = $('#detail-preview');
+    preview.innerHTML = coloredSvg(selected);
+    preview.classList.toggle('dark', dark);
+  } else selection.preview(coloredSvg, dark);
   // 正在输入色值时不改写输入框
   const hex = $<HTMLInputElement>('#color-hex');
   if (document.activeElement !== hex) {
@@ -394,10 +454,9 @@ function rankSimilar(target: IconRecord, candidates: SketchMatch[]) {
 }
 
 function renderCounts() {
-  const known = new Set(icons.map((icon) => icon.id));
   const counts = {
-    favorites: [...favorites].filter((id) => known.has(id)).length,
-    recent: recent.filter((id) => known.has(id)).length,
+    favorites: [...favorites].filter((id) => indexById.has(id)).length,
+    recent: recent.filter((id) => indexById.has(id)).length,
   };
   for (const label of document.querySelectorAll<HTMLElement>('[data-view-count]')) {
     label.textContent = String(counts[label.dataset.viewCount as keyof typeof counts]);
@@ -419,14 +478,14 @@ function toggleFavorite(icon: IconRecord) {
   storage.save('favorites', [...favorites]);
   renderFavorite();
   renderCounts();
-  grid.querySelector(`.cell[data-index="${icons.indexOf(icon)}"]`)?.classList.toggle('fav', on);
+  grid.querySelector(`.cell[data-index="${indexById.get(icon.id)}"]`)?.classList.toggle('fav', on);
   showToast(on ? '已收藏' : '已取消收藏');
 }
 
 /** 复制或下载过才算「使用」，只是点开看不算 */
-function markUsed(icon: IconRecord) {
+function markUsed(...items: IconRecord[]) {
   rememberColor();
-  recent = [icon.id, ...recent.filter((id) => id !== icon.id)].slice(0, RECENT_LIMIT);
+  recent = [...new Set([...items.map((icon) => icon.id), ...recent])].slice(0, RECENT_LIMIT);
   storage.save('recent', recent);
   renderCounts();
 }
@@ -435,7 +494,7 @@ function markUsed(icon: IconRecord) {
 function findSimilar() {
   if (!selected) return;
   $('#similar-find').hidden = true;
-  $('#similar-note').textContent = sketchReady ? '正在查找…' : '正在加载手绘索引，稍后显示…';
+  $('#similar-note').textContent = sketchChunks ? '正在查找…' : '正在加载手绘索引，稍后显示…';
   // 同一图标的其他粗细不在手绘索引里，用它的代表图标去找
   sketch.similar(indexById.get(selected.sketchAs ?? selected.id) ?? -1, SIMILAR_POOL);
 }
@@ -459,7 +518,7 @@ function renderFormat() {
   for (const button of document.querySelectorAll<HTMLElement>('[data-format]')) {
     button.setAttribute('aria-pressed', String(button.dataset.format === format));
   }
-  $('#png-size').hidden = format === 'svg';
+  pngSize.hidden = format === 'svg';
   $('#format-hint').textContent = format === 'svg' ? '矢量，放大不模糊' : '透明背景';
   $('#copy').textContent = format === 'svg' ? '复制 SVG 代码' : '复制图片';
   $('#download').textContent = format === 'svg' ? '下载 SVG' : '下载 PNG';
@@ -472,8 +531,9 @@ function renderFormat() {
 function stateUrl() {
   const url = new URL(location.href);
   const set = (name: string, value: string) => (value ? url.searchParams.set(name, value) : url.searchParams.delete(name));
-  set('q', queryInput.value.trim());
+  set('q', query);
   set('source', source === 'all' ? '' : source);
+  set('style', style === 'all' ? '' : style);
   set('view', view === 'all' ? '' : view);
   set('draw', drawParam);
   set('fit', fitInput.checked ? '' : '0');
@@ -498,6 +558,21 @@ function setSource(next: SourceFilter) {
   }
 }
 
+function setStyle(next: string | null) {
+  style = next === 'stroke' || next === 'fill' || next === 'duotone' ? next : 'all';
+  styleInput.value = style;
+  // 来源旁的数字是该风格下各库的总量，搜索和收藏不会改变它。
+  if (pendingChunks) return;
+  const counts = new Map<string, number>([['all', catalog[style].length]]);
+  for (const index of catalog[style]) {
+    const key = icons[index].source;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (const label of document.querySelectorAll<HTMLElement>('[data-count]')) {
+    label.textContent = String(counts.get(label.dataset.count!) ?? 0);
+  }
+}
+
 function setView(next: View) {
   view = next;
   for (const chip of document.querySelectorAll<HTMLElement>('[data-view]')) {
@@ -508,12 +583,14 @@ function setView(next: View) {
 /** 按网址恢复状态：页面打开时，以及点浏览器的前进、后退时 */
 function applyUrl() {
   const params = new URLSearchParams(location.search);
-  const state = () => [queryInput.value.trim(), source, view, fitInput.checked].join('\n');
+  const state = () => [query, source, style, view, fitInput.checked].join('\n');
   const before = state();
   queryInput.value = params.get('q') ?? '';
+  query = queryInput.value.trim();
   fitInput.checked = params.get('fit') !== '0';
   const wanted = params.get('source') ?? 'all';
   setSource(document.querySelector(`[data-source="${CSS.escape(wanted)}"]`) ? (wanted as SourceFilter) : 'all');
+  setStyle(params.get('style'));
   const wantedView = params.get('view');
   setView(wantedView === 'favorites' || wantedView === 'recent' ? wantedView : 'all');
 
@@ -550,20 +627,31 @@ function dropMissingIcon() {
   showToast('链接里的图标不存在');
 }
 
+/** 单个图标和整组预览共用一套调色、粗细和导出控件。 */
+function prepareExport(icon: IconRecord | null) {
+  packing?.abort();
+  selected = icon;
+  $('.detail-info').hidden = $('.similar').hidden = $('#single-actions').hidden = !icon;
+  $('#batch-info').hidden = $('#batch-actions').hidden = !!icon;
+  detail.setAttribute('aria-labelledby', icon ? 'detail-name' : 'batch-title');
+  if (!icon) $('#weights-row').hidden = true;
+  renderColor();
+  renderStroke();
+  detail.scrollTop = 0;
+}
+
 /**
  * 打开图标详情。history 决定网址怎么变：
  * push 新增一条历史（从列表点开）；replace 替换当前这条（在详情里换图标）；keep 不动（按网址恢复时）
  */
 function openDetail(icon: IconRecord, history: 'push' | 'replace' | 'keep' = 'replace') {
-  selected = icon;
-  renderColor();
-  renderStroke();
+  prepareExport(icon);
+  selection.renderPick(indexById.get(icon.id)!);
   renderFavorite();
   // 相似图标不自动查，点「查找相似图标」才开始
   $('#similar').textContent = '';
   $('#similar-note').textContent = '';
   $('#similar-find').hidden = false;
-  detail.scrollTop = 0;
   $('#detail-name').textContent = icon.name;
   $('#detail-id').textContent = icon.id;
   const rows: [string, string][] = [
@@ -635,8 +723,38 @@ function downloadSvg(icon: IconRecord) {
 }
 
 /** 按当前颜色和所选尺寸输出的透明背景 PNG */
-const pngOf = (icon: IconRecord) =>
-  renderPng(coloredSvg(icon), Number($<HTMLSelectElement>('#png-size').value));
+const pngOf = (icon: IconRecord) => renderPng(coloredSvg(icon), Number(pngSize.value));
+
+async function downloadZip() {
+  if (packing) return;
+  const items = selection.items;
+  if (!items.length) return;
+  const button = $<HTMLButtonElement>('#download-zip');
+  const back = $('#batch-back');
+  const task = new AbortController();
+  packing = task;
+  const controls = detail.querySelectorAll<HTMLElement>('.colors, #batch-list');
+  for (const control of controls) control.inert = true;
+  button.disabled = true;
+  back.textContent = '取消打包';
+  const progress = (done: number) => { button.textContent = `打包中 ${done}/${items.length}`; };
+  progress(0);
+  try {
+    const size = format === 'png' ? Number(pngSize.value) : null;
+    const zip = await exportZip(items, libraryInfo, coloredSvg, size, task.signal, progress);
+    if (task.signal.aborted || !detail.open) return;
+    saveFile(zip, `findicon-${items.length}-${format}.zip`);
+    markUsed(...items);
+  } catch {
+    if (!task.signal.aborted) showToast('打包失败，请减少图标数量或改用 SVG');
+  } finally {
+    packing = null;
+    for (const control of controls) control.inert = false;
+    button.disabled = false;
+    button.textContent = '下载 ZIP';
+    back.textContent = '继续选择';
+  }
+}
 
 async function downloadPng(icon: IconRecord) {
   try {
@@ -683,20 +801,46 @@ function bindGridDisplay() {
 function bindEvents() {
   bindGridDisplay();
   addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && selection.active && !detail.open && !about.open &&
+        !event.isComposing && event.target !== queryInput && event.target !== styleInput) {
+      selection.setActive(false);
+    }
     if (event.key !== '/' || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
         detail.open || about.open || event.target === queryInput) return;
     event.preventDefault();
     queryInput.focus();
     queryInput.select();
   });
-  queryInput.addEventListener('input', () => {
+  function commitQuery() {
+    const next = queryInput.value.trim();
+    if (query === next) return;
+    query = next;
+    revealFirstResult();
+    update();
+    syncUrl();
+  }
+  queryInput.addEventListener('input', (event) => {
+    if (!(event instanceof InputEvent && event.isComposing)) commitQuery();
+  });
+  queryInput.addEventListener('compositionend', commitQuery);
+  styleInput.addEventListener('change', () => {
+    setStyle(styleInput.value);
+    revealFirstResult();
+    update();
+    syncUrl();
+  });
+  $('#broaden').addEventListener('click', () => {
+    setSource('all');
+    setView('all');
+    setStyle(broaderStyle);
     revealFirstResult();
     update();
     syncUrl();
   });
   addEventListener('popstate', applyUrl);
   fitInput.addEventListener('change', () => {
-    update();
+    sketch.cancel();
+    refreshResults();
     syncUrl();
   });
   $('#undo').addEventListener('click', () => pad.undo());
@@ -711,6 +855,7 @@ function bindEvents() {
     imageFile.value = '';
   });
   addEventListener('paste', (event) => {
+    if (detail.open || about.open) return;
     const file = imageIn(event.clipboardData);
     if (!file) return;
     event.preventDefault();
@@ -744,10 +889,39 @@ function bindEvents() {
     });
   }
   $('#favorite').addEventListener('click', () => selected && toggleFavorite(selected));
+  $('#pick').addEventListener('click', () => {
+    if (!selected) return;
+    const index = indexById.get(selected.id)!;
+    selection.toggleItem(index);
+    selection.renderPick(index);
+    selection.setActive(true);
+  });
+  $('#batch-open').addEventListener('click', () => {
+    prepareExport(null);
+    $('#batch-list').scrollTop = 0;
+    detail.showModal();
+  });
+  $('#batch-list').addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('button[data-index]');
+    if (!button) return;
+    const position = [...button.parentElement!.children].indexOf(button);
+    selection.toggleItem(Number(button.dataset.index));
+    if (!selection.items.length) return detail.close();
+    renderStroke();
+    renderColor();
+    const remaining = detail.querySelectorAll<HTMLButtonElement>('#batch-list button');
+    remaining[Math.min(position, remaining.length - 1)].focus({ preventScroll: true });
+  });
+  $('#download-zip').addEventListener('click', downloadZip);
+  $('#batch-back').addEventListener('click', () => {
+    if (packing) packing.abort();
+    else detail.close();
+  });
   // 在「收藏 / 最近使用」视图里改动后，关掉详情时刷新列表
   detail.addEventListener('close', () => {
     // close 是异步事件，快速前进或重新打开时，旧弹窗的事件不能操作新弹窗。
     if (detail.open) return;
+    packing?.abort();
     if (view !== 'all') update();
     // 浏览器后退触发的关闭，网址已经恢复，无需再改历史记录。
     if (!new URLSearchParams(location.search).has('icon')) return;
@@ -760,6 +934,7 @@ function bindEvents() {
     const cell = (event.target as Element).closest<HTMLElement>('.cell');
     if (!cell) return;
     const index = Number(cell.dataset.index);
+    if (selection.active) return selection.toggleItem(index);
     // 首屏的图标在数据下载完之前就能点：先记下，数据到了再打开
     if (icons.length) openDetail(icons[index], 'push');
     else openWhenLoaded = index;
@@ -828,10 +1003,11 @@ function bindEvents() {
   for (const button of document.querySelectorAll<HTMLElement>('[data-format]')) {
     button.addEventListener('click', () => {
       format = button.dataset.format as Format;
-      storage.save('format', [format]);
+      storage.save('format', [format, pngSize.value]);
       renderFormat();
     });
   }
+  pngSize.addEventListener('change', () => storage.save('format', [format, pngSize.value]));
   renderFormat();
   // 页脚在很长的图标列表下面，不容易滚到，所以顶部也放一个入口
   for (const button of document.querySelectorAll('[data-about]')) {
@@ -847,18 +1023,28 @@ function bindEvents() {
 }
 
 /** 一批图标数据到了：接在已有图标后面（序号不变），并刷新列表 */
-function addIcons(added: IconRecord[], libraries: Library[]) {
+function addIcons({ icons: added, libraries, words }: IconBatch) {
   const first = icons.length === 0;
+  for (const library of libraries) libraryInfo.set(library.id, library);
+  for (const word of words) vocabulary.add(word);
   for (const icon of added) {
     indexById.set(icon.id, icons.length);
     if (icon.sketchAs) {
+      // 常规版代表线性；实心和双色仍需分别出现在对应的风格列表中。
+      const base = indexById.get(icon.sketchAs)!;
+      if (icons[base].style !== icon.style) catalog[icon.style].push(icons.length);
       const group = variants.get(icon.sketchAs);
       if (group) group.push(icons.length);
-      else variants.set(icon.sketchAs, [indexById.get(icon.sketchAs)!, icons.length]);
+      else variants.set(icon.sketchAs, [base, icons.length]);
+    } else {
+      catalog.all.push(icons.length);
+      catalog[icon.style].push(icons.length);
     }
     icons.push(icon);
     haystacks.push([icon.name, icon.id, ...(icon.nameZh ?? []), ...icon.tags, ...icon.categories].join('\n').toLowerCase());
   }
+  if (!pendingChunks) setStyle(style);
+  if (first) $<HTMLButtonElement>('#multi').disabled = false;
   renderCounts();
   $('#licenses').insertAdjacentHTML(
     'beforeend',
@@ -872,13 +1058,13 @@ function addIcons(added: IconRecord[], libraries: Library[]) {
       .join(''),
   );
 
-  const filtered = source !== 'all' || view !== 'all' || queryInput.value.trim() !== '';
-  if (first || filtered || isSketching()) {
+  if (first || isFiltered() || isSketching()) {
     // 第一批，或者正在搜索、筛选、手绘：重新算一遍结果
     update();
   } else {
     // 只是在浏览全部图标：新到的接在列表后面，不打断已经滚动到的位置
-    visible = filterIcons();
+    candidates = filterIcons();
+    visible = candidates;
     status.textContent = countText(visible.length, false);
     if (rendered < visible.length) observer.observe(more);
   }
@@ -895,7 +1081,7 @@ async function start() {
   for (const chunk of DATA_CHUNKS) {
     const loaded = await loadIcons(`${DATA_URL}icons-${chunk}.json?v=${DATA_VERSION}`);
     pendingChunks--;
-    addIcons(loaded.icons, loaded.libraries);
+    addIcons(loaded);
     if (openWhenLoaded >= 0 && icons[openWhenLoaded]) {
       openDetail(icons[openWhenLoaded], 'push');
       openWhenLoaded = -1;
@@ -907,13 +1093,20 @@ async function start() {
     }
   }
   if (openById) dropMissingIcon();
+  enableOfflineWhenReady();
+}
 
+/** 页面和 Worker 并行下载，等两边都完成再安装，避免离线缓存抢先请求同一份索引。 */
+function enableOfflineWhenReady() {
+  if (pendingChunks || sketchChunks < DATA_CHUNKS.length) return;
   // 离线缓存只在正式构建里启用，开发时不缓存
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data?.type === 'updated') showToast('已有新版本，刷新页面即可更新');
     });
-    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((error) => {
+      console.warn('离线缓存注册失败', error);
+    });
     // 这次如果是从缓存打开的，问一下后台有没有取到新版本
     navigator.serviceWorker.controller?.postMessage({ type: 'check-update' });
   }
@@ -922,5 +1115,6 @@ async function start() {
 start().catch((error) => {
   status.textContent = '';
   empty.hidden = false;
-  empty.textContent = `加载失败：${error instanceof Error ? error.message : error}。请先运行 pnpm index 生成图标索引。`;
+  $('#broaden').hidden = true;
+  $('#empty-note').textContent = `图标库加载未完成，请刷新重试。${error instanceof Error ? error.message : error}`;
 });

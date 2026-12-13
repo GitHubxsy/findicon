@@ -1,5 +1,5 @@
 export type IconSource = 'lucide' | 'tabler' | 'phosphor' | 'heroicons' | 'bootstrap' | 'custom';
-export type IconStyle = 'stroke' | 'fill';
+export type IconStyle = 'stroke' | 'fill' | 'duotone';
 export type Point = [number, number];
 
 /** 所有来源的图标统一成这一种内部记录 */

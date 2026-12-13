@@ -12,13 +12,14 @@ export const sourceLabel = (icon: Pick<IconRecord, 'source' | 'sample'>) =>
 export function cellHtml(
   icon: Pick<IconRecord, 'name' | 'source' | 'sample' | 'svg'>,
   index: number,
-  options: { favorite?: boolean; score?: number } = {},
+  options: { favorite?: boolean; score?: number; picked?: boolean } = {},
 ) {
   const score = options.score === undefined ? '' : ` · 差异分 ${options.score.toFixed(2)}`;
   const title = `${icon.name} · 来源：${sourceLabel(icon)}${score}`;
   const badge = icon.source === 'custom' ? `<span class="badge">${icon.sample ? '示例' : '自有'}</span>` : '';
+  const pressed = options.picked === undefined ? '' : ` aria-pressed="${options.picked}"`;
   return (
-    `<button class="cell${options.favorite ? ' fav' : ''}" type="button" data-index="${index}" title="${escapeHtml(title)}">` +
+    `<button class="cell${options.favorite ? ' fav' : ''}" type="button" data-index="${index}"${pressed} title="${escapeHtml(title)}">` +
     `<span class="glyph">${icon.svg}</span><span class="name">${escapeHtml(icon.name)}</span>${badge}` +
     `<span class="origin">${sourceLabel(icon)}</span><span class="fav-mark" aria-hidden="true">★</span></button>`
   );

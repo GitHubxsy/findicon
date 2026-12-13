@@ -35,6 +35,76 @@ test('关键词搜索：英文、中文、旧名字、多个词', async ({ page 
   await expect(page.locator('.cell')).toHaveCount(0);
 });
 
+test('连写短语、样式和代码里的图标名：前几项命中，不能漏掉限定词', async ({ page }) => {
+  await openApp(page);
+  await waitForAll(page);
+  for (const [query, expected] of [
+    ['添加用户', 'user-plus'],
+    ['用户添加', 'user-plus'],
+    ['新建文件夹', 'folder-plus'],
+    ['下载 文件', 'file-download'],
+    ['圆形对勾', 'circle-check'],
+    ['实心圆形加号', 'circle-plus-filled'],
+    ['爱心粗体', 'heart-bold'],
+    ['上升趋势', 'trending-up'],
+    ['折线图', 'chart-line'],
+    ['ArrowRight', 'arrow-right'],
+    ['shopping_cart', 'shopping-cart'],
+    ['GitHub', 'github'],
+  ]) {
+    await page.fill('#query', query);
+    expect(await names(page, 3), query).toContain(expected);
+  }
+  // 右下箭头也有「向右」和「箭头」两个词，但不匹配完整译名「向右箭头」。
+  await page.fill('#query', '向右箭头');
+  expect(await names(page, 1)).toEqual(['arrow-right']);
+  expect(await names(page, 100)).not.toContain('arrow-down-right');
+  await page.fill('#query', '添加用户不存在');
+  await expect(page.locator('#empty')).toBeVisible();
+  await expect(page.locator('#broaden')).toBeHidden();
+});
+
+test('中文输入法：选词期间保留结果和网址，上屏后再更新', async ({ page }) => {
+  await openApp(page);
+  await waitForAll(page);
+  await page.fill('#query', '下载');
+  const before = page.url();
+  const session = await page.context().newCDPSession(page);
+  await page.locator('#query').selectText();
+  const text = 'tianjiayonghu';
+  await session.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  await expect(page.locator('#query')).toHaveValue(text);
+  expect(await names(page, 1)).toEqual(['download']);
+  expect(page.url()).toBe(before);
+  await session.send('Input.insertText', { text: '添加用户' });
+  expect(await names(page, 1)).toEqual(['user-plus']);
+  expect(new URL(page.url()).searchParams.get('q')).toBe('添加用户');
+});
+
+test('草图叠加关键词：扩大范围保留笔画和样式，换筛选后不混入旧结果', async ({ page }) => {
+  await openApp(page);
+  await waitForAll(page);
+  await page.fill('#query', '爱心粗体');
+  await page.click('[data-source=lucide]');
+  await page.click('[data-view=recent]');
+  await draw(page, shapes.heart);
+  const sketch = () => new URL(page.url()).searchParams.get('draw');
+  await expect.poll(sketch).toMatch(/^v1\./);
+  const before = sketch();
+  await page.click('#broaden');
+  await expect.poll(() => names(page, 6)).toContain('heart-bold');
+  expect(sketch()).toBe(before);
+  const params = new URL(page.url()).searchParams;
+  expect(params.get('q')).toBe('爱心粗体');
+  expect(params.has('source') || params.has('view')).toBe(false);
+  await page.fill('#query', '实心爱心');
+  await page.click('[data-source=heroicons]');
+  await expect.poll(() => names(page, 3)).toContain('heart-solid');
+  expect((await origins(page)).every((item) => item === 'Heroicons')).toBe(true);
+  await page.click('#clear');
+  expect(await names(page, 1)).toEqual(['heart-solid']);
+});
+
 test('来源筛选可以和关键词同时生效', async ({ page }) => {
   await openApp(page);
   await page.fill('#query', 'heart');

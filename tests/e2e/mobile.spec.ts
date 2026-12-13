@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { names, openApp, shapes, waitForSketch } from './helpers';
+import { names, openApp, shapes, waitForAll, waitForSketch } from './helpers';
 
 test('手机：页面不会左右溢出，手绘框固定显示', async ({ page }) => {
   await openApp(page);
@@ -7,6 +7,21 @@ test('手机：页面不会左右溢出，手绘框固定显示', async ({ page 
   expect(overflow).toBeLessThanOrEqual(0);
   await expect(page.locator('#pad')).toBeVisible();
   await expect(page.locator('#query')).toBeVisible();
+});
+
+test('手机：小屏筛选无结果时，点一下查看其他库的匹配结果', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openApp(page);
+  await waitForAll(page);
+  await page.locator('[data-source=lucide]').tap();
+  await page.fill('#query', '爱心粗体');
+  const button = page.locator('#broaden');
+  await expect(button).toBeInViewport({ ratio: 1 });
+  const count = (await button.textContent())!.match(/\d+/)![0];
+  await button.tap();
+  await expect(page.locator('#query')).toHaveValue('爱心粗体');
+  await expect(page.locator('#status')).toHaveText(`找到 ${count} 个图标`);
+  expect(await names(page, 1)).toEqual(['heart-bold']);
 });
 
 test('手机：用手指画圆能找到圆形图标', async ({ page }) => {
@@ -37,4 +52,29 @@ test('手机：点开图标、换色、复制', async ({ page }) => {
   await expect(page.locator('#toast')).toContainText('已复制');
   const box = (await page.locator('#detail').boundingBox())!;
   expect(box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test('手机：横竖屏多选栏不挡画板，切换风格后可移出选项和打包', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openApp(page);
+  await waitForAll(page);
+  await page.locator('#multi').tap();
+  await page.fill('#query', 'heart');
+  await page.locator('.cell').first().tap();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.selectOption('#style-filter', 'fill');
+  const bar = (await page.locator('#selection-bar').boundingBox())!;
+  const panel = (await page.locator('#draw-panel').boundingBox())!;
+  expect(bar.y).toBeGreaterThanOrEqual(panel.y + panel.height);
+  await page.locator('.cell').first().tap();
+  await page.locator('#batch-open').tap();
+  await expect(page.locator('#batch-list button')).toHaveCount(2);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.locator('#batch-list button').first().tap();
+  await expect(page.locator('#batch-title')).toContainText('1 个');
+  await page.locator('.swatch[data-color="#4f46e5"]').tap();
+  await expect(page.locator('#batch-list svg')).toHaveAttribute('fill', '#4f46e5');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#download-zip').tap()]);
+  expect(download.suggestedFilename()).toBe('findicon-1-svg.zip');
+  expect(await page.locator('#detail').evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0);
 });

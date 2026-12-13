@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { escapeHtml } from './src/cell.ts';
 // @ts-ignore 纯 JS 脚本，没有类型声明
 import { buildIndex, CUSTOM_DIR } from './scripts/build-index.mjs';
 
@@ -38,8 +40,26 @@ function iconIndex(): Plugin {
           .replaceAll('__DATA_VERSION__', info.version)
           .replace('__DATA_CHUNKS__', info.chunks.join(','))
           .replace('<!--first-screen-->', info.firstScreen)
+          .replace('<!--fflate-license-->', escapeHtml(readFileSync(new URL('./node_modules/fflate/LICENSE', import.meta.url), 'utf8')))
           .replace('<!--status-->', `共 ${info.counts.all} 个图标`)
           .replace(/<!--count:(\w+)-->/g, (_, key: string) => String(info.counts[key] ?? '')),
+    },
+    // 首次打开时，离线缓存还没接管页面。把实际构建出的脚本（含手绘 Worker）、
+    // 样式及默认索引列出来，安装时补齐；关闭自动适配才用的索引仍按需加载。
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const files = [
+          './',
+          'favicon.svg',
+          ...Object.keys(bundle).filter((file) => /\.(js|css)$/.test(file)),
+          ...info.chunks.flatMap((chunk) => [
+            `data/icons-${chunk}.json?v=${info.version}`,
+            `data/sketch-fit-${chunk}.bin?v=${info.version}`,
+          ]),
+        ];
+        this.emitFile({ type: 'asset', fileName: 'offline.json', source: JSON.stringify(files) });
+      },
     },
   };
 }

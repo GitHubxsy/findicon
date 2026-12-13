@@ -133,13 +133,14 @@ export class DrawPad {
       return;
     }
     if (!this.active) return;
+    const previousLength = this.active.length;
     const events = event.getCoalescedEvents?.() ?? [];
     for (const item of events.length ? events : [event]) {
       const point = this.locate(item);
       const [lastX, lastY] = this.active[this.active.length - 1];
       if (Math.hypot(point[0] - lastX, point[1] - lastY) >= 0.6) this.active.push(point);
     }
-    this.changed();
+    if (this.active.length !== previousLength) this.changed();
   }
 
   private finish() {
@@ -152,9 +153,8 @@ export class DrawPad {
       this.changed();
       return;
     }
-    if (!this.active) return;
+    // 笔画已经在落笔和移动时提交，抬笔无需再搜索一次。
     this.active = null;
-    this.changed();
   }
 
   undo() {

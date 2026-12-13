@@ -185,7 +185,7 @@ async function readPhosphor() {
           categories: icon.categories ?? [],
           svg,
           license: 'MIT',
-          style: weight === 'fill' || weight === 'duotone' ? 'fill' : 'stroke',
+          style: weight === 'fill' || weight === 'duotone' ? weight : 'stroke',
           // 六种粗细的形状几乎一样：手绘索引只收常规那一个，其余的借用它的形状
           ...(weight === 'regular'
             ? { sketch: { svg } }

@@ -72,7 +72,13 @@ class LibraryIcon implements IconRecord {
   }
 }
 
-export async function loadIcons(url: string): Promise<{ icons: IconRecord[]; libraries: Library[] }> {
+export interface IconBatch {
+  icons: IconRecord[];
+  libraries: Library[];
+  words: Set<string>;
+}
+
+export async function loadIcons(url: string): Promise<IconBatch> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`图标索引加载失败（${response.status}）`);
   const index: IndexFile = await response.json();
@@ -88,8 +94,18 @@ export async function loadIcons(url: string): Promise<{ icons: IconRecord[]; lib
 
   // 顺序必须和这一批的手绘索引一致：自有图标、然后各个开源库
   const icons: IconRecord[] = [...index.custom];
-  for (const library of index.libraries) {
-    for (const icon of library.icons) icons.push(new LibraryIcon(library, icon, chinese));
+  // 直接用本批的词表分词，不再逐个遍历展开后的几十万个标签。
+  const words = new Set(Object.values(index.zh).flat());
+  for (const icon of index.custom) {
+    for (const word of [icon.name, ...icon.tags, ...icon.categories]) words.add(word);
   }
-  return { icons, libraries: index.libraries };
+  for (const library of index.libraries) {
+    for (const icon of library.icons) {
+      icons.push(new LibraryIcon(library, icon, chinese));
+      if (icon.x) for (const word of icon.x) words.add(word);
+    }
+  }
+  // 导出时还要用到来源和授权信息，避免一并长期持有整批原始图标。
+  const libraries = index.libraries.map(({ id, name, url, version, license }) => ({ id, name, url, version, license }));
+  return { icons, libraries, words };
 }

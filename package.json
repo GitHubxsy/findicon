@@ -20,6 +20,7 @@
     "@phosphor-icons/core": "2.1.1",
     "@tabler/icons": "3.56.0",
     "bootstrap-icons": "1.13.2",
+    "fflate": "0.8.4",
     "heroicons": "2.2.0",
     "lucide-static": "1.88.0"
   },

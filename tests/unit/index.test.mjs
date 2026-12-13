@@ -24,7 +24,7 @@ test('每个图标的记录字段齐全，id 不重复', () => {
     assert.ok(icon.name, `${icon.id} 没有名称`);
     assert.ok(Array.isArray(icon.tags) && Array.isArray(icon.categories), `${icon.id} 的标签或分类不是数组`);
     assert.ok(icon.license, `${icon.id} 没有许可证`);
-    assert.ok(['stroke', 'fill'].includes(icon.style), `${icon.id} 的风格不对`);
+    assert.ok(['stroke', 'fill', 'duotone'].includes(icon.style), `${icon.id} 的风格不对`);
     assert.match(icon.svg, /<svg[\s>][\s\S]*<\/svg>$/, `${icon.id} 的 SVG 不完整`);
     assert.doesNotMatch(icon.svg, /<script|\son\w+=/i, `${icon.id} 的 SVG 含有脚本`);
   }
@@ -54,6 +54,7 @@ test('Phosphor 的六种粗细都有，中文词不受粗细后缀干扰', () =>
   // light 在词表里是「灯光」，不能让所有细体图标都被「灯光」搜到
   assert.ok(!byId.get('phosphor:heart-light').nameZh.includes('灯光'));
   assert.equal(byId.get('phosphor:heart-fill').style, 'fill');
+  assert.equal(byId.get('phosphor:heart-duotone').style, 'duotone');
 });
 
 test('Heroicons 和 Bootstrap 的实心版本挂在线性版本下面', () => {
