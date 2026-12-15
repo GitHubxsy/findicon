@@ -85,9 +85,19 @@
             <option value="fill">实心</option>
             <option value="duotone">双色</option>
           </select>
-          <label>大小 <input type="range" id="grid-size" min="20" max="48" step="2" value="32" aria-label="图标大小" /></label>
-          <output for="grid-size" id="grid-value">32 px</output>
-          <label><input type="checkbox" id="show-names" checked />名称</label>
+          <div class="grid-settings">
+            <label>大小 <input type="range" id="grid-size" min="20" max="48" step="2" value="32" aria-label="图标大小" /></label>
+            <output for="grid-size" id="grid-value">32 px</output>
+            <label><input type="checkbox" id="show-names" checked />名称</label>
+          </div>
+          <label class="quick-pref" title="点图标右上角的复制按钮。也会记住在详情中上次复制的方式。">
+            快捷复制
+            <select id="quick-mode" class="select" aria-label="快捷复制方式">
+              <option value="app">SVG 到 App</option>
+              <option value="code">SVG 代码</option>
+              <option value="png">透明 PNG</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -168,8 +178,13 @@
         <span id="format-hint" class="muted"></span>
       </div>
       <div id="single-actions" class="dialog-actions">
-        <button id="copy" class="button primary" type="button">复制</button>
+        <button id="copy-app" class="button primary" type="button" aria-describedby="app-hint">
+          <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></svg>
+          复制 SVG 到 App
+        </button>
+        <button id="copy" class="button" type="button">复制</button>
         <button id="download" class="button" type="button">下载</button>
+        <p id="app-hint" class="muted">在应用画布上粘贴。若无法识别，可试「复制 SVG 代码」。</p>
       </div>
       <div id="batch-actions" hidden>
         <p class="muted">ZIP 内含图标文件、来源和许可证说明。</p>

@@ -54,6 +54,26 @@ test('手机：点开图标、换色、复制', async ({ page }) => {
   expect(box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test('手机：最紧凑的网格也能单独点按快捷复制或打开详情', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openApp(page);
+  await waitForAll(page);
+  await page.fill('#query', '购物车');
+  await page.uncheck('#show-names');
+  await page.fill('#grid-size', '20');
+  await page.selectOption('#quick-mode', 'app');
+  await page.locator('.quick-copy').first().tap();
+  await expect(page.locator('#toast')).toContainText('已复制 SVG 图片');
+  await expect(page.locator('#detail')).toBeHidden();
+  await page.locator('.cell').first().tap();
+  await expect(page.locator('#copy-app')).toBeEnabled();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.locator('#copy-app').tap();
+  await expect(page.locator('#toast')).toContainText('已复制 SVG 图片');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  expect(await page.locator('#detail').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
 test('手机：横竖屏多选栏不挡画板，切换风格后可移出选项和打包', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await openApp(page);

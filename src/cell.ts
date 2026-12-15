@@ -12,15 +12,18 @@ export const sourceLabel = (icon: Pick<IconRecord, 'source' | 'sample'>) =>
 export function cellHtml(
   icon: Pick<IconRecord, 'name' | 'source' | 'sample' | 'svg'>,
   index: number,
-  options: { favorite?: boolean; score?: number; picked?: boolean } = {},
+  options: { favorite?: boolean; score?: number; picked?: boolean; quickCopy?: boolean } = {},
 ) {
   const score = options.score === undefined ? '' : ` · 差异分 ${options.score.toFixed(2)}`;
   const title = `${icon.name} · 来源：${sourceLabel(icon)}${score}`;
   const badge = icon.source === 'custom' ? `<span class="badge">${icon.sample ? '示例' : '自有'}</span>` : '';
   const pressed = options.picked === undefined ? '' : ` aria-pressed="${options.picked}"`;
-  return (
+  const cell = (
     `<button class="cell${options.favorite ? ' fav' : ''}" type="button" data-index="${index}"${pressed} title="${escapeHtml(title)}">` +
     `<span class="glyph">${icon.svg}</span><span class="name">${escapeHtml(icon.name)}</span>${badge}` +
     `<span class="origin">${sourceLabel(icon)}</span><span class="fav-mark" aria-hidden="true">★</span></button>`
   );
+  // 构建时的首屏还没有图标数据，不能写剪贴板。数据到达后再加独立按钮。
+  if (!options.quickCopy) return cell;
+  return `<div class="tile">${cell}<button class="quick-copy" type="button" aria-label="快捷复制 ${escapeHtml(icon.name)} · ${sourceLabel(icon)}"></button></div>`;
 }

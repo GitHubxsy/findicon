@@ -261,22 +261,24 @@ kbd {
   color: var(--muted);
 }
 
-.display-tools, .display-tools label {
+.display-tools, .grid-settings, .display-tools label {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--muted);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .display-tools {
   margin-left: auto;
+  column-gap: 14px;
 }
 
-#style-filter {
+#style-filter, #quick-mode {
   height: 32px;
   font-size: 13px;
-  margin-right: 6px;
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -472,6 +474,54 @@ kbd {
   gap: 10px;
 }
 
+.tile {
+  position: relative;
+  min-width: 0;
+}
+
+.tile .cell { width: 100%; }
+
+.quick-copy {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 1px 4px #2023391f;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.quick-copy::before, .quick-copy::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+.quick-copy::before { transform: translate(-70%, -70%); }
+.quick-copy::after { transform: translate(-30%, -30%); background: inherit; }
+.tile:hover .quick-copy, .tile:focus-within .quick-copy {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.quick-copy:hover, .quick-copy:focus-visible {
+  background: var(--accent);
+  color: white;
+}
+
+.selecting .quick-copy { display: none; }
+.tile:is(:hover, :focus-within) .badge { opacity: 0; }
+
 .cell {
   position: relative;
   display: flex;
@@ -490,17 +540,17 @@ kbd {
   contain-intrinsic-size: auto 96px;
 }
 
-.cell:hover {
+.cell:hover, .tile:hover .cell {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
 
-.cell:hover, .cell:focus-visible {
+.cell:hover, .tile:hover .cell, .cell:focus-visible {
   color: var(--accent);
   box-shadow: 0 3px 12px #4f46e516;
 }
 
-.cell:hover .name {
+.tile:hover .name {
   color: inherit;
 }
 
@@ -564,13 +614,16 @@ kbd {
   pointer-events: none;
 }
 
-.cell:hover .origin,
-.cell:focus-visible .origin {
-  opacity: 1;
+.icons-only .origin {
+  top: auto;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
-.cell:hover .badge {
-  opacity: 0;
+.tile:hover .origin,
+.cell:focus-visible .origin {
+  opacity: 1;
 }
 
 .cell[aria-pressed]::after {
@@ -776,6 +829,15 @@ kbd {
   background: #4338ca;
 }
 
+#single-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+#copy-app, #app-hint { grid-column: 1 / -1; }
+#copy-app:disabled { background: var(--bg); color: var(--muted); border-color: var(--line); opacity: 1; }
+#app-hint { text-align: center; }
+
 .license {
   max-height: 260px;
   overflow: auto;
@@ -794,6 +856,9 @@ kbd {
   bottom: 28px;
   z-index: 100;
   padding: 8px 16px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
   color: #fff;
   background: #18181b;
   border-radius: 999px;
@@ -1052,7 +1117,7 @@ kbd {
   display: block;
 }
 
-.cell:hover .fav-mark {
+.tile:hover .fav-mark {
   display: none;
 }
 
@@ -1234,10 +1299,16 @@ kbd {
   .toolbar .filters button { flex: 1 0 20%; justify-content: center; }
 }
 
-@container (max-width: 700px) {
-  .display-tools { width: 100%; }
-  .display-tools label:first-of-type, #grid-size { flex: 1; min-width: 0; }
-  #style-filter { padding-inline: 5px; }
+@container (max-width: 870px) {
+  .status { flex: 1; text-align: right; }
+  .display-tools { width: 100%; justify-content: space-between; }
+  .grid-settings, .grid-settings label:first-child, #grid-size { flex: 1; min-width: 0; }
+}
+
+@container (max-width: 560px) {
+  .display-tools { flex-wrap: wrap; gap: 4px; }
+  .grid-settings { order: 1; flex-basis: 100%; }
+  #style-filter, #quick-mode { padding-inline: 5px; }
 }
 
 @container (max-width: 350px) {
@@ -1246,9 +1317,33 @@ kbd {
   .toolbar .filters span { font-size: 10px; padding-inline: 2px; }
   .chip { padding: 5px 6px; gap: 3px; }
   .status { font-size: 12px; }
-  .display-tools, .display-tools label { gap: 5px; }
+  .grid-settings, .display-tools label { gap: 5px; }
   .display-tools output { min-width: 39px; }
-  #style-filter { margin-right: 0; }
+}
+
+/* 触屏没有悬停。留出独立的点按区域，图标本身仍打开详情。 */
+@media (hover: none) {
+  .quick-copy {
+    top: 0;
+    right: 0;
+    width: 32px;
+    height: 32px;
+    opacity: 1;
+    pointer-events: auto;
+    box-shadow: none;
+    color: var(--muted);
+    background: transparent;
+    border-radius: 0 var(--radius);
+  }
+  .quick-copy::before, .quick-copy::after { top: 12px; left: calc(100% - 13px); }
+  .quick-copy::after { background: var(--surface); }
+  .quick-copy:hover:not(:focus-visible) { background: transparent; color: var(--accent); }
+  .quick-copy:focus-visible::after { background: var(--accent); }
+  .tile .badge { right: 27px; }
+  .icons-only .quick-copy { width: min(42%, 30px); height: 26px; }
+  .icons-only .badge { right: 24px; padding: 0 2px; }
+  .icons-only .cell { height: calc(46px + var(--glyph)); }
+  .tile:hover .cell:not(:focus-visible) .origin { opacity: 0; }
 }
 
 /* 单栏时让画板始终贴着顶栏，滚动列表时盖住两者之间的缝隙。 */

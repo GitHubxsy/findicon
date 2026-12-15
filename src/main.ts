@@ -1,5 +1,6 @@
 import './style.css';
 import { cellHtml, escapeHtml, sourceLabel } from './cell.ts';
+import { canCopyImage, writeIcon, type CopyMode } from './clipboard.ts';
 import { loadIcons, type IconBatch, type Library } from './data.ts';
 import { DrawPad, FRAME } from './draw-pad.ts';
 import { renderPng } from './export-png.ts';
@@ -47,6 +48,8 @@ sketchStatus.textContent = '正在加载手绘索引…';
 const fitInput = $<HTMLInputElement>('#fit');
 const detail = $<HTMLDialogElement>('#detail');
 const pngSize = $<HTMLSelectElement>('#png-size');
+const quickMode = $<HTMLSelectElement>('#quick-mode');
+const copyApp = $<HTMLButtonElement>('#copy-app');
 const about = $<HTMLDialogElement>('#about');
 const toast = $('#toast');
 
@@ -361,7 +364,7 @@ function renderMore() {
   const html = visible
     .slice(rendered, rendered + BATCH)
     .map((index) => cellHtml(icons[index], index, {
-      favorite: favorites.has(icons[index].id), score: scores.get(index), picked: selection.pressed(index),
+      favorite: favorites.has(icons[index].id), score: scores.get(index), picked: selection.pressed(index), quickCopy: true,
     }));
   grid.insertAdjacentHTML('beforeend', html.join(''));
   rendered = Math.min(visible.length, rendered + BATCH);
@@ -519,6 +522,8 @@ function renderFormat() {
     button.setAttribute('aria-pressed', String(button.dataset.format === format));
   }
   pngSize.hidden = format === 'svg';
+  copyApp.hidden = $('#app-hint').hidden = format !== 'svg';
+  $('#copy').classList.toggle('primary', format === 'png' || copyApp.disabled);
   $('#format-hint').textContent = format === 'svg' ? '矢量，放大不模糊' : '透明背景';
   $('#copy').textContent = format === 'svg' ? '复制 SVG 代码' : '复制图片';
   $('#download').textContent = format === 'svg' ? '下载 SVG' : '下载 PNG';
@@ -688,24 +693,45 @@ function renderWeights(icon: IconRecord) {
   }).join('');
 }
 
-async function copySvg(icon: IconRecord) {
-  const svg = coloredSvg(icon);
+function bindCopy() {
+  copyApp.disabled = !canCopyImage('image/svg+xml');
+  if (copyApp.disabled) $('#app-hint').textContent = '此浏览器不支持复制 SVG 图片，请复制代码或下载 SVG。';
+  quickMode.querySelector<HTMLOptionElement>('[value=app]')!.disabled = copyApp.disabled;
+  quickMode.querySelector<HTMLOptionElement>('[value=png]')!.disabled = !canCopyImage('image/png');
+  const [saved] = storage.load('quick-copy');
+  const wanted = saved ?? (format === 'png' ? 'png' : 'app');
+  quickMode.value = [...quickMode.options].some((option) => option.value === wanted && !option.disabled) ? wanted : 'code';
+  quickMode.addEventListener('change', () => storage.save('quick-copy', [quickMode.value]));
+  copyApp.addEventListener('click', () => {
+    if (selected) void copyIcon(selected, 'app');
+  });
+  $('#copy').addEventListener('click', () => {
+    if (selected) void copyIcon(selected, format === 'svg' ? 'code' : 'png');
+  });
+  grid.addEventListener('pointerover', (event) => {
+    const target = event.target as HTMLElement;
+    if (!target.matches('.quick-copy')) return;
+    const size = quickMode.value === 'png' ? ` · ${pngSize.value} px` : '';
+    target.title = `复制${quickMode.selectedOptions[0].text} · ${color ?? '原色'}${size}`;
+  });
+}
+
+async function copyIcon(icon: IconRecord, mode: CopyMode) {
   try {
-    await navigator.clipboard.writeText(svg);
+    await writeIcon(coloredSvg(icon), mode, Number(pngSize.value));
   } catch {
-    // 非安全上下文等情况下退回到旧方法
-    const area = document.createElement('textarea');
-    area.value = svg;
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    detail.append(area);
-    area.select();
-    const copied = document.execCommand('copy');
-    area.remove();
-    if (!copied) return showToast('复制失败，请手动复制');
+    const fallback = mode === 'png' ? '下载 PNG' : '下载 SVG';
+    return showToast(`复制失败，请检查剪贴板权限或${fallback}`);
+  }
+  if (quickMode.value !== mode) {
+    quickMode.value = mode;
+    storage.save('quick-copy', [mode]);
   }
   markUsed(icon);
-  showToast(color ? `已复制 SVG（${color}）` : '已复制 SVG');
+  if (view === 'recent' && !detail.open) update();
+  if (mode === 'png') return showToast('已复制为图片');
+  const label = mode === 'app' ? '已复制 SVG 图片，可到 App 粘贴' : '已复制 SVG 代码';
+  showToast(color ? `${label}（${color}）` : label);
 }
 
 function saveFile(blob: Blob, name: string) {
@@ -762,18 +788,6 @@ async function downloadPng(icon: IconRecord) {
     markUsed(icon);
   } catch {
     showToast('PNG 生成失败');
-  }
-}
-
-/** 复制成图片，可以直接粘贴进 PPT、文档或聊天窗口 */
-async function copyPng(icon: IconRecord) {
-  try {
-    // 直接把 Promise 交给剪贴板：Safari 要求写入动作紧跟在点击之后
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(icon) })]);
-    markUsed(icon);
-    showToast('已复制为图片');
-  } catch {
-    showToast('这个浏览器不支持复制图片，请改用「下载 PNG」');
   }
 }
 
@@ -931,9 +945,15 @@ function bindEvents() {
   });
 
   grid.addEventListener('click', (event) => {
-    const cell = (event.target as Element).closest<HTMLElement>('.cell');
+    const target = event.target as Element;
+    const quick = target.closest('.quick-copy');
+    const cell = quick ? quick.parentElement!.querySelector<HTMLElement>('.cell') : target.closest<HTMLElement>('.cell');
     if (!cell) return;
     const index = Number(cell.dataset.index);
+    if (quick) {
+      if (!selection.active) void copyIcon(icons[index], quickMode.value as CopyMode);
+      return;
+    }
     if (selection.active) return selection.toggleItem(index);
     // 首屏的图标在数据下载完之前就能点：先记下，数据到了再打开
     if (icons.length) openDetail(icons[index], 'push');
@@ -994,9 +1014,7 @@ function bindEvents() {
   $('#detail-meta').addEventListener('click', (event) => {
     (event.target as Element).closest('.one-line')?.classList.toggle('expanded');
   });
-  $('#copy').addEventListener('click', () => {
-    if (selected) void (format === 'svg' ? copySvg(selected) : copyPng(selected));
-  });
+  bindCopy();
   $('#download').addEventListener('click', () => {
     if (selected) format === 'svg' ? downloadSvg(selected) : void downloadPng(selected);
   });
