@@ -1312,9 +1312,9 @@ kbd {
 }
 
 @container (max-width: 350px) {
-  .toolbar .filters { column-gap: 4px; }
-  .toolbar .filters button { font-size: 12px; gap: 2px; padding-block: 6px; }
-  .toolbar .filters span { font-size: 10px; padding-inline: 2px; }
+  .toolbar .filters { column-gap: 3px; }
+  .toolbar .filters button { font-size: 12px; font-weight: 500; gap: 2px; padding-block: 6px; }
+  .toolbar .filters span { font-size: 10px; padding-inline: 1px; }
   .chip { padding: 5px 6px; gap: 3px; }
   .status { font-size: 12px; }
   .grid-settings, .display-tools label { gap: 5px; }
@@ -1394,6 +1394,16 @@ kbd {
 
 @media (max-height: 640px) {
   .empty { margin-top: 0; }
+  /* 窄屏换行时把提示和操作并排放，保证手绘板下面能看到完整的按钮。 */
+  .empty:has(#broaden:not([hidden])) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 13px;
+    text-wrap: balance;
+  }
+  #broaden { margin-top: 0; padding-inline: 10px; }
   .draw-panel { gap: 5px 10px; padding: 8px; }
   .pad-actions { gap: 5px; }
   .pad-actions .button { height: 32px; }
