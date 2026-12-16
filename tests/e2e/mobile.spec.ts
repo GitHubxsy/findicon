@@ -98,3 +98,30 @@ test('手机：横竖屏多选栏不挡画板，切换风格后可移出选项�
   expect(download.suggestedFilename()).toBe('findicon-1-svg.zip');
   expect(await page.locator('#detail').evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0);
 });
+
+test('手机：小屏横竖切换能比较整套、换图并导出', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openApp(page);
+  await waitForAll(page);
+  await page.locator('#kit-open').tap();
+  await page.getByRole('button', { name: '用户增长' }).tap();
+  await expect(page.locator('.kit-use:enabled')).toHaveCount(5);
+  await page.locator('[data-look=duotone]').tap();
+  await page.locator('.kit-slot').first().tap();
+  await page.fill('#picker-query', '目标');
+  await page.locator('#picker-icons [title=target-duotone]').tap();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(page.locator('.kit-slot').first()).toHaveAttribute('title', /target-duotone$/);
+  expect(await page.locator('#kit').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.locator('.kit-use').tap();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.locator('#batch-list .name')).toHaveText(['获客', '转化', '留存', '复购']);
+  await page.locator('[data-format=png]').tap();
+  await page.selectOption('#png-size', '128');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#download-zip').tap()]);
+  expect(download.suggestedFilename()).toBe('findicon-4-png.zip');
+  expect(await page.locator('#detail').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.locator('#batch-back').tap();
+  await expect(page.locator('#kit')).toBeVisible();
+  expect(await page.locator('#kit').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+});

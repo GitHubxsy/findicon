@@ -6,6 +6,8 @@ import { DrawPad, FRAME } from './draw-pad.ts';
 import { renderPng } from './export-png.ts';
 import { exportZip } from './export-zip.ts';
 import { keywordMatcher } from './keywords.ts';
+import { bindKit } from './kit-dialog.ts';
+import { splitTitles, type KitItem } from './kits.ts';
 import { isLight, parseColor, recolor } from './recolor.ts';
 import { bindSelection } from './selection.ts';
 import { SketchSearch } from './sketch/client.ts';
@@ -84,6 +86,13 @@ if ([...pngSize.options].some((option) => option.value === savedSize)) pngSize.v
 
 const icons: IconRecord[] = [];
 const selection = bindSelection(grid, icons, showToast);
+const kit = bindKit(icons, (term, look, library) => {
+  // 自动配套只用可靠的场景映射；手动替换时可以在指定库里搜到更多相关标签。
+  return filterIcons(library ?? 'all', 'all', look, term, library === undefined);
+}, openBatch);
+/** 配套预览独立于原有多选。同一图标可以对应多个标题，直接打包时按位置保留。 */
+let kitBatch: KitItem[] | null = null;
+const batchItems = () => kitBatch ? kitBatch.map(({ index }) => icons[index]) : selection.items;
 let packing: AbortController | null = null;
 const libraryInfo = new Map<string, Library>();
 /** 无关键词浏览时，每个风格只列出每组的第一个版本。 */
@@ -216,7 +225,7 @@ const imageIn = (data: DataTransfer | null) => [...(data?.files ?? [])].find((fi
 
 function showToast(message: string) {
   // 弹窗打开时提示要放进弹窗里，否则会被弹窗的遮罩盖在下面
-  const host = document.querySelector('dialog[open]') ?? document.body;
+  const host = detail.open ? detail : document.querySelector('dialog[open]') ?? document.body;
   if (toast.parentElement !== host) host.append(toast);
   toast.textContent = message;
   toast.classList.add('show');
@@ -225,12 +234,12 @@ function showToast(message: string) {
 }
 
 /** 关键词搜索：匹配名称、标签、分类，不区分大小写；多个词需同时命中。与来源筛选叠加 */
-function filterIcons(library = source, collection = view, look = style) {
-  if (!query && collection === 'all') {
+function filterIcons(library = source, collection = view, look = style, term = query, forKit = false) {
+  if (!term && collection === 'all') {
     const list = catalog[look];
     return library === 'all' ? list : list.filter((index) => icons[index].source === library);
   }
-  const match = keywordMatcher(query, vocabulary);
+  const match = keywordMatcher(term, vocabulary, forKit);
   const hits: { index: number; rank: number; length: number; order: number }[] = [];
 
   icons.forEach((icon, index) => {
@@ -243,7 +252,7 @@ function filterIcons(library = source, collection = view, look = style) {
     const rank = match(icon, haystacks[index]);
     if (rank === null) return;
     // 同档里名字更短的更可能是「本体」（heart 排在 book-heart 前面）
-    hits.push({ index, rank, length: query ? icon.name.split('-').length : 0, order });
+    hits.push({ index, rank, length: term ? icon.name.split('-').length : 0, order });
   });
 
   const sorted = hits
@@ -343,6 +352,14 @@ function show(indices: number[], message: string) {
 function renderEmpty() {
   const note = $('#empty-note');
   const broaden = $('#broaden');
+  const count = splitTitles(query).length;
+  $('#kit-suggest').hidden = count < 2;
+  if (count > 1) {
+    broaden.hidden = true;
+    status.textContent = `已识别 ${count} 项`;
+    note.textContent = '按回车或点「配一套」，为每个标题找一个同风格图标。';
+    return;
+  }
   broaden.hidden = !broaderCount || (!query && !isSketching() && style === 'all');
   if (pendingChunks) note.textContent = '这个图标库还在加载，马上就好…';
   else if (!broaden.hidden) {
@@ -386,7 +403,7 @@ const coloredSvg = (icon: IconRecord) => recolor(restroke(icon.svg, thickness), 
 
 /** 粗细滑块：只有用描边画的图标才显示 */
 function renderStroke() {
-  const items = selected ? [selected] : selection.items;
+  const items = selected ? [selected] : batchItems();
   const widths = items.map((icon) => strokeWidthOf(icon.svg)).filter((width) => width !== null);
   $('#stroke-row').hidden = !widths.length;
   if (!widths.length) return;
@@ -405,7 +422,7 @@ function renderColor() {
     const preview = $('#detail-preview');
     preview.innerHTML = coloredSvg(selected);
     preview.classList.toggle('dark', dark);
-  } else selection.preview(coloredSvg, dark);
+  } else selection.preview(coloredSvg, dark, kitBatch);
   // 正在输入色值时不改写输入框
   const hex = $<HTMLInputElement>('#color-hex');
   if (document.activeElement !== hex) {
@@ -633,9 +650,10 @@ function dropMissingIcon() {
 }
 
 /** 单个图标和整组预览共用一套调色、粗细和导出控件。 */
-function prepareExport(icon: IconRecord | null) {
+function prepareExport(icon: IconRecord | null, items: KitItem[] | null = null) {
   packing?.abort();
   selected = icon;
+  kitBatch = items;
   $('.detail-info').hidden = $('.similar').hidden = $('#single-actions').hidden = !icon;
   $('#batch-info').hidden = $('#batch-actions').hidden = !!icon;
   detail.setAttribute('aria-labelledby', icon ? 'detail-name' : 'batch-title');
@@ -643,6 +661,15 @@ function prepareExport(icon: IconRecord | null) {
   renderColor();
   renderStroke();
   detail.scrollTop = 0;
+}
+
+function openBatch(items: KitItem[] | null = null) {
+  prepareExport(null, items);
+  $('#batch-list').scrollTop = 0;
+  $('#batch-note').textContent = items ? '按小标题顺序打包，点图标可移出本次导出' : '点图标移出，按选择顺序打包';
+  $('#batch-add').hidden = !items;
+  $('#batch-back').textContent = items ? '返回调整' : '继续选择';
+  detail.showModal();
 }
 
 /**
@@ -753,13 +780,13 @@ const pngOf = (icon: IconRecord) => renderPng(coloredSvg(icon), Number(pngSize.v
 
 async function downloadZip() {
   if (packing) return;
-  const items = selection.items;
+  const items = batchItems();
   if (!items.length) return;
   const button = $<HTMLButtonElement>('#download-zip');
   const back = $('#batch-back');
   const task = new AbortController();
   packing = task;
-  const controls = detail.querySelectorAll<HTMLElement>('.colors, #batch-list');
+  const controls = detail.querySelectorAll<HTMLElement>('.colors, #batch-list, #batch-add');
   for (const control of controls) control.inert = true;
   button.disabled = true;
   back.textContent = '取消打包';
@@ -778,7 +805,7 @@ async function downloadZip() {
     for (const control of controls) control.inert = false;
     button.disabled = false;
     button.textContent = '下载 ZIP';
-    back.textContent = '继续选择';
+    back.textContent = kitBatch ? '返回调整' : '继续选择';
   }
 }
 
@@ -815,12 +842,17 @@ function bindGridDisplay() {
 function bindEvents() {
   bindGridDisplay();
   addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && selection.active && !detail.open && !about.open &&
+    if (detail.open || about.open || kit.dialog.open) return;
+    if (event.key === 'Escape' && selection.active &&
         !event.isComposing && event.target !== queryInput && event.target !== styleInput) {
       selection.setActive(false);
     }
+    if (event.key === 'Enter' && !event.isComposing && event.target === queryInput && splitTitles(query).length > 1) {
+      event.preventDefault();
+      kit.open(query, style);
+    }
     if (event.key !== '/' || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
-        detail.open || about.open || event.target === queryInput) return;
+        event.target === queryInput) return;
     event.preventDefault();
     queryInput.focus();
     queryInput.select();
@@ -837,6 +869,9 @@ function bindEvents() {
     if (!(event instanceof InputEvent && event.isComposing)) commitQuery();
   });
   queryInput.addEventListener('compositionend', commitQuery);
+  for (const button of [$('#kit-open'), $('#kit-suggest')]) {
+    button.addEventListener('click', () => kit.open(query, style));
+  }
   styleInput.addEventListener('change', () => {
     setStyle(styleInput.value);
     revealFirstResult();
@@ -869,11 +904,20 @@ function bindEvents() {
     imageFile.value = '';
   });
   addEventListener('paste', (event) => {
-    if (detail.open || about.open) return;
+    if (detail.open || about.open || kit.dialog.open) return;
+    // 单行 search 会吞掉换行符。复制幻灯片时剪贴板可能同时带图片和多行文本。
+    if (event.target === queryInput) {
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      if (splitTitles(text).length > 1) {
+        event.preventDefault();
+        return kit.open(text, style, true);
+      }
+    }
     const file = imageIn(event.clipboardData);
-    if (!file) return;
-    event.preventDefault();
-    void useImage(file);
+    if (file) {
+      event.preventDefault();
+      void useImage(file);
+    }
   });
   const panel = $('#draw-panel');
   panel.addEventListener('dragover', (event) => {
@@ -910,17 +954,21 @@ function bindEvents() {
     selection.renderPick(index);
     selection.setActive(true);
   });
-  $('#batch-open').addEventListener('click', () => {
-    prepareExport(null);
-    $('#batch-list').scrollTop = 0;
-    detail.showModal();
+  $('#batch-open').addEventListener('click', () => openBatch());
+  $('#batch-add').addEventListener('click', () => {
+    if (kitBatch && !packing && selection.addKit(kitBatch)) {
+      detail.close();
+      kit.dialog.close();
+      showToast(`已加入多选，共 ${selection.items.length} 个图标`);
+    }
   });
   $('#batch-list').addEventListener('click', (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button[data-index]');
     if (!button) return;
     const position = [...button.parentElement!.children].indexOf(button);
-    selection.toggleItem(Number(button.dataset.index));
-    if (!selection.items.length) return detail.close();
+    if (kitBatch) kitBatch.splice(position, 1);
+    else selection.toggleItem(Number(button.dataset.index));
+    if (!batchItems().length) return detail.close();
     renderStroke();
     renderColor();
     const remaining = detail.querySelectorAll<HTMLButtonElement>('#batch-list button');
@@ -1032,7 +1080,7 @@ function bindEvents() {
     button.addEventListener('click', () => about.showModal());
   }
 
-  for (const dialog of [detail, about]) {
+  for (const dialog of [detail, about, kit.dialog, kit.picker]) {
     dialog.addEventListener('click', (event) => {
       const target = event.target as Element;
       if (target === dialog || target.closest('[data-close]')) dialog.close();
@@ -1062,6 +1110,7 @@ function addIcons({ icons: added, libraries, words }: IconBatch) {
     haystacks.push([icon.name, icon.id, ...(icon.nameZh ?? []), ...icon.tags, ...icon.categories].join('\n').toLowerCase());
   }
   if (!pendingChunks) setStyle(style);
+  kit.refresh(pendingChunks > 0);
   if (first) $<HTMLButtonElement>('#multi').disabled = false;
   renderCounts();
   $('#licenses').insertAdjacentHTML(
@@ -1095,6 +1144,8 @@ async function start() {
   // 刷新前如果正开着详情，这一条历史不再算「从列表点开的」，关掉详情时只改网址、不后退
   if (history.state?.detail) history.replaceState(null, '');
   applyUrl();
+  // 从多标题搜索链接进入时直接展示各库的搭配；打字过程中等用户按回车。
+  if (!openById && !isSketching() && splitTitles(query).length > 1) kit.open(query, style);
 
   for (const chunk of DATA_CHUNKS) {
     const loaded = await loadIcons(`${DATA_URL}icons-${chunk}.json?v=${DATA_VERSION}`);
@@ -1131,6 +1182,7 @@ function enableOfflineWhenReady() {
 }
 
 start().catch((error) => {
+  kit.refresh(false);
   status.textContent = '';
   empty.hidden = false;
   $('#broaden').hidden = true;

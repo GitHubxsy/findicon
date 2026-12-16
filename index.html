@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="findicon：按关键词或手绘形状查找 Lucide、Tabler、Phosphor、Heroicons、Bootstrap 图标和自有图标" />
+    <meta name="description" content="findicon：用中文场景词、手绘或截图找图标。粘贴 PPT 小标题，一次配齐同风格图标，统一换色打包下载。" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <!-- 图标数据和脚本同时开始下载，不用等脚本跑起来再请求 -->
@@ -14,11 +14,16 @@
   <body>
     <header class="topbar">
       <a class="brand" href="./"><img src="./favicon.svg" alt="" width="26" height="26" />findicon</a>
-      <label class="search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        <input id="query" type="search" placeholder="搜名称、标签或分类，如添加用户" autocomplete="off" spellcheck="false" aria-label="关键词搜索" />
-        <kbd aria-hidden="true">/</kbd>
-      </label>
+      <div class="search-bar">
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input id="query" type="search" placeholder="搜名称或场景，如获客" autocomplete="off" spellcheck="false" aria-label="关键词搜索" />
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+        <button id="kit-open" type="button" class="button" aria-haspopup="dialog" aria-controls="kit" title="粘贴多个小标题，一次配齐同风格图标">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>配一套
+        </button>
+      </div>
       <button id="multi" class="chip" type="button" aria-pressed="false" aria-controls="grid selection-bar" title="多选图标，统一换色并打包下载" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7.5 12 3 3 6-6"/></svg>多选<span id="multi-count" hidden></span>
       </button>
@@ -105,6 +110,7 @@
         <div id="grid" class="grid"><!--first-screen--></div>
         <div id="empty" class="empty" hidden>
           <p id="empty-note"></p>
+          <button id="kit-suggest" class="button primary" type="button" hidden>配一套图标</button>
           <button id="broaden" class="button" type="button" hidden></button>
         </div>
         <div id="more"></div>
@@ -118,11 +124,47 @@
       </p>
     </footer>
 
+    <dialog id="kit" class="dialog" aria-labelledby="kit-title">
+      <button class="dialog-close" type="button" data-close aria-label="关闭">×</button>
+      <h2 id="kit-title">配一套图标</h2>
+      <label for="kit-input">粘贴 PPT 小标题，用换行、顿号或箭头分隔</label>
+      <div class="kit-entry">
+        <textarea id="kit-input" rows="2" placeholder="下单、支付、发货、签收" spellcheck="false" aria-describedby="kit-status"></textarea>
+        <button id="kit-clear" type="button" class="link">清空</button>
+      </div>
+      <div id="kit-examples" aria-label="配套示例" role="group">
+        <span>试试</span>
+        <button type="button" data-titles="下单、支付、发货、签收">电商流程</button>
+        <button type="button" data-titles="获客、转化、留存、复购">用户增长</button>
+        <button type="button" data-titles="市场调研、需求分析、产品设计、开发测试、上线运营">产品研发</button>
+        <button type="button" data-titles="项目背景、目标、执行、成果、复盘">项目汇报</button>
+      </div>
+      <div class="kit-toolbar">
+        <div class="filters" id="kit-styles" role="group" aria-label="整套风格">
+          <button type="button" data-look="stroke" aria-pressed="true">线性</button>
+          <button type="button" data-look="fill" aria-pressed="false">实心</button>
+          <button type="button" data-look="duotone" aria-pressed="false">双色</button>
+        </div>
+        <span id="kit-status" role="status"></span>
+      </div>
+      <div id="kit-rows"></div>
+    </dialog>
+
+    <dialog id="kit-picker" class="dialog wide" aria-labelledby="picker-title">
+      <button class="dialog-close" type="button" data-close aria-label="关闭">×</button>
+      <h2 id="picker-title"></h2>
+      <p id="picker-source" class="muted"></p>
+      <input id="picker-query" type="search" placeholder="换个关键词试试" autocomplete="off" aria-label="搜索替换图标" spellcheck="false" />
+      <div id="picker-icons"></div>
+      <p class="muted" role="status" id="picker-note"></p>
+      <button id="picker-more" class="button small" type="button" hidden>更多图标</button>
+    </dialog>
+
     <dialog id="detail" class="dialog" aria-labelledby="detail-name">
       <button class="dialog-close" type="button" data-close aria-label="关闭">×</button>
       <div id="batch-info" hidden>
         <h2 id="batch-title"></h2>
-        <p class="muted">点图标移出，按选择顺序打包</p>
+        <p class="muted" id="batch-note">点图标移出，按选择顺序打包</p>
         <div id="batch-list"></div>
       </div>
       <div class="detail-info">
@@ -189,8 +231,9 @@
       <div id="batch-actions" hidden>
         <p class="muted">ZIP 内含图标文件、来源和许可证说明。</p>
         <div class="dialog-actions">
-          <button id="batch-back" class="button" type="button">继续选择</button>
-          <button id="download-zip" class="button primary" type="button">下载 ZIP</button>
+            <button id="batch-back" class="button" type="button">继续选择</button>
+            <button id="batch-add" class="button" type="button" hidden>加入多选</button>
+            <button id="download-zip" class="button primary" type="button">下载 ZIP</button>
         </div>
       </div>
       </div>
@@ -205,7 +248,7 @@
       <button class="dialog-close" type="button" data-close aria-label="关闭">×</button>
       <h2>关于 findicon</h2>
       <p>
-        findicon 可以用关键词、手绘或图片找图标，选好后统一换色并打包下载。搜索、图片处理和打包都在浏览器里完成。
+        findicon 可以用关键词、手绘或图片找图标。搜「获客」等场景词，或点「配一套」粘贴多个小标题，按图标库挑选整套图标，统一换色并打包下载。搜索、图片处理和打包都在浏览器里完成。
       </p>
       <p>
         手绘匹配的思路参考了 Lucide 官方站点的公开实现（lucide-icons/lucide PR #5394，ISC License）；先按形状指纹粗选候选的做法参考了 antfu/sketch-svg-match（MIT License，© Anthony Fu）。

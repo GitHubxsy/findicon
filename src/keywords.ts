@@ -1,4 +1,5 @@
 import type { IconRecord } from './types.ts';
+import { sceneFor } from './scenes.ts';
 
 /**
  * 用已加载图标的中文名称和标签拆连写的词。只接受完整覆盖的切法，每段至少
@@ -14,7 +15,7 @@ function splitChinese(value: string, words: Set<string>) {
     for (let end = value.length; end >= start + 2; end--) {
       if (!parts[end]) continue;
       const part = value.slice(start, end);
-      if (words.has(part)) {
+      if (words.has(part) || sceneFor(part)) {
         parts[start] = [part, ...parts[end]];
         break;
       }
@@ -35,21 +36,41 @@ function rank(icon: IconRecord, word: string) {
   return 4;
 }
 
+/** 语义用本名匹配，风格和粗细仍由具体版本的标签、筛选条件决定。 */
+function sceneRank(icon: IconRecord, scene: Map<string, number>) {
+  if (icon.source === 'custom') return;
+  const base = icon.sketchAs?.slice(icon.source.length + 1) ??
+    (icon.source === 'tabler' && icon.name.endsWith('-filled') ? icon.name.slice(0, -7) : icon.name);
+  const order = scene.get(base);
+  if (order !== undefined) return order / scene.size;
+}
+
 /** 每次输入只解析一次。返回的函数给每个图标打分，缺少任何一个词就排除。 */
-export function keywordMatcher(query: string, words: Set<string>) {
+export function keywordMatcher(query: string, words: Set<string>, forKit = false) {
   const terms = query.split(/\s+/).filter(Boolean).map((raw) => {
     const word = raw.toLowerCase();
     // 兼容从代码里复制的 ArrowRight、shopping_cart，仍按原词搜索 GitHub 等名称。
     const slug = raw.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replaceAll('_', '-').toLowerCase();
-    return { word, slug: slug === word ? '' : slug, parts: splitChinese(word, words) };
+    const scene = sceneFor(word);
+    const parts = scene ? undefined : splitChinese(word, words);
+    return { word, slug: slug === word ? '' : slug, scene, parts: parts?.map(part => ({ part, scene: sceneFor(part) })) };
   });
   return (icon: IconRecord, text: string) => {
     let score = 0;
-    for (const { word, slug, parts } of terms) {
-      if (text.includes(word)) score += rank(icon, word);
+    for (const { word, slug, scene, parts } of terms) {
+      const priority = scene && sceneRank(icon, scene);
+      if (priority !== undefined) score += priority;
+      // 普通搜索仍保留原有的标签命中；配套时宁可留空待补，也不用弱相关标签凑数。
+      else if (forKit && scene && icon.source !== 'custom') return null;
+      else if (text.includes(word)) score += rank(icon, word) + (scene ? 1 : 0);
       else if (slug && text.includes(slug)) score += rank(icon, slug);
-      else if (parts && parts.every((part) => text.includes(part))) {
-        for (const part of parts) score += rank(icon, part);
+      else if (parts) {
+        for (const { part, scene } of parts) {
+          const bonus = scene && sceneRank(icon, scene);
+          if (bonus !== undefined) score += bonus;
+          else if (text.includes(part)) score += rank(icon, part);
+          else return null;
+        }
       } else return null;
     }
     return score;
