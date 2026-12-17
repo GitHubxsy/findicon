@@ -1629,9 +1629,15 @@ body:not(.styled-icons) #preview-style { display: none; }
   #style-filter { padding-inline: 5px; }
 }
 
-@container (max-width: 350px) {
+/* 系统字体较宽时也给前四个图标库留够空间，避免「自有图标」单独占第三行。 */
+@container (max-width: 400px) {
   .toolbar .filters { column-gap: 3px; }
-  .toolbar .filters button { font-size: 12px; font-weight: 500; gap: 2px; padding-block: 6px; }
+  .toolbar .filters button { font-weight: 500; gap: 2px; }
+  .toolbar .filters span { padding-inline: 2px; }
+}
+
+@container (max-width: 350px) {
+  .toolbar .filters button { font-size: 12px; padding-block: 6px; }
   .toolbar .filters span { font-size: 10px; padding-inline: 1px; }
   .chip { padding: 5px 6px; gap: 3px; }
   .status { font-size: 12px; }
