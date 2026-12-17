@@ -59,7 +59,11 @@ test('快捷复制保留选中版本、颜色和尺寸，记住上次复制方�
     const [item] = await navigator.clipboard.read();
     return (await createImageBitmap(await item.getType('image/png'))).width;
   })).toBe(128);
+  await page.click('#settings summary');
   await page.selectOption('#quick-mode', 'app');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#quick-mode')).toBeHidden();
+  await expect(page.locator('#settings summary')).toBeFocused();
   await first.hover();
   await quick.click();
   await expect(page.locator('#toast')).toContainText('已复制 SVG 图片');
@@ -106,8 +110,10 @@ test('浏览器不支持 SVG 图片时，快捷复制可用代码，详情给出
 
 test('剪贴板拒绝写入时不记录使用、不改变偏好，也不偷偷改成文本', async ({ page }) => {
   await openApp(page);
+  await page.click('#settings summary');
   await page.selectOption('#quick-mode', 'code');
   await openIcon(page, 'download');
+  await expect(page.locator('#quick-mode')).toBeHidden();
   await page.evaluate(async () => {
     await navigator.clipboard.writeText('keep');
     navigator.clipboard.write = async () => { throw new DOMException('Denied', 'NotAllowedError'); };

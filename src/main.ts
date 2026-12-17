@@ -841,8 +841,20 @@ function bindGridDisplay() {
 
 function bindEvents() {
   bindGridDisplay();
+  const settings = $<HTMLDetailsElement>('#settings');
+  const dismissOutside = (event: Event) => {
+    if (settings.open && !settings.contains(event.target as Node)) settings.open = false;
+  };
+  document.addEventListener('pointerdown', dismissOutside);
+  document.addEventListener('focusin', dismissOutside);
+  function closeSettings() {
+    settings.open = false;
+    $('#settings summary').focus();
+  }
+
   addEventListener('keydown', (event) => {
     if (detail.open || about.open || kit.dialog.open) return;
+    if (event.key === 'Escape' && settings.open && !event.isComposing) return closeSettings();
     if (event.key === 'Escape' && selection.active &&
         !event.isComposing && event.target !== queryInput && event.target !== styleInput) {
       selection.setActive(false);
@@ -1075,9 +1087,11 @@ function bindEvents() {
   }
   pngSize.addEventListener('change', () => storage.save('format', [format, pngSize.value]));
   renderFormat();
-  // 页脚在很长的图标列表下面，不容易滚到，所以顶部也放一个入口
   for (const button of document.querySelectorAll('[data-about]')) {
-    button.addEventListener('click', () => about.showModal());
+    button.addEventListener('click', () => {
+      if (settings.open) closeSettings();
+      about.showModal();
+    });
   }
 
   for (const dialog of [detail, about, kit.dialog, kit.picker]) {

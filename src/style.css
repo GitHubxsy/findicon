@@ -143,6 +143,69 @@ kbd {
   white-space: nowrap;
 }
 
+#settings summary {
+  border-color: transparent;
+  background: none;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+
+#settings summary::-webkit-details-marker { display: none; }
+
+#settings[open] summary {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.preferences {
+  position: absolute;
+  top: calc(100% - 3px);
+  right: var(--edge, 12px);
+  width: min(304px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--topbar) - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 10px 32px #2023391c;
+}
+
+.preferences > label, .size-row, .site-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--text);
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.preferences label { cursor: pointer; }
+
+#grid-size {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  height: 32px;
+  cursor: pointer;
+}
+
+#grid-value {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-links {
+  margin-top: 14px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
 .repo {
   display: flex;
   align-items: center;
@@ -268,7 +331,7 @@ kbd {
   background: #e4e5ff;
 }
 
-.chip, .status, .display-tools, .switch {
+.chip, .status, .switch {
   font-size: 13px;
 }
 
@@ -277,19 +340,7 @@ kbd {
   color: var(--muted);
 }
 
-.display-tools, .grid-settings, .display-tools label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.display-tools {
-  margin-left: auto;
-  column-gap: 14px;
-}
+#style-filter { margin-left: auto; }
 
 #style-filter, #quick-mode {
   height: 32px;
@@ -302,22 +353,6 @@ kbd {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: var(--accent);
-}
-
-.display-tools output {
-  min-width: 49px;
-  font-variant-numeric: tabular-nums;
-}
-
-.display-tools input {
-  width: 94px;
-  margin: 0;
-  cursor: pointer;
-}
-
-#show-names {
-  width: 15px;
-  height: 15px;
 }
 
 .layout {
@@ -423,6 +458,9 @@ kbd {
   font-size: 13px;
   gap: 4px;
 }
+
+/* 清空或擦光后仍有历史记录时，保留撤销。 */
+.pad-actions .button:disabled { display: none; }
 
 #image {
   flex: 0 0 100%;
@@ -1394,6 +1432,8 @@ kbd {
     box-shadow: 0 4px 16px #2831640d;
   }
   .draw-head, .pad-note { grid-column: 1 / -1; margin: 0; }
+  /* 落笔时出现编辑按钮，画布不能跟着移动。 */
+  .pad { align-self: start; }
   .draw-head h2 { font-size: 15px; }
   .pad-hint { font-size: 12px; gap: 3px; }
   .pad-hint svg { width: 56px; margin-bottom: 4px; }
@@ -1403,9 +1443,7 @@ kbd {
 
   .toolbar { gap: 8px; }
   .chip { padding: 6px 9px; }
-  .status { flex: 1; text-align: right; text-wrap: balance; }
-  .display-tools label, #grid-size { min-height: 32px; }
-  #show-names { width: 18px; height: 18px; }
+  .status { text-wrap: balance; }
 
   .grid { gap: 6px; grid-template-columns: repeat(auto-fill, minmax(calc(50px + var(--glyph)), 1fr)); }
   .cell { height: calc(58px + var(--glyph)); gap: 8px; padding-inline: 5px; }
@@ -1486,16 +1524,9 @@ kbd {
   .toolbar .filters button { flex: 1 0 20%; justify-content: center; }
 }
 
-@container (max-width: 870px) {
-  .status { flex: 1; text-align: right; }
-  .display-tools { width: 100%; justify-content: space-between; }
-  .grid-settings, .grid-settings label:first-child, #grid-size { flex: 1; min-width: 0; }
-}
-
-@container (max-width: 560px) {
-  .display-tools { flex-wrap: wrap; gap: 4px; }
-  .grid-settings { order: 1; flex-basis: 100%; }
-  #style-filter, #quick-mode { padding-inline: 5px; }
+@container (max-width: 480px) {
+  .status { order: 1; width: 100%; }
+  #style-filter { padding-inline: 5px; }
 }
 
 @container (max-width: 350px) {
@@ -1504,8 +1535,13 @@ kbd {
   .toolbar .filters span { font-size: 10px; padding-inline: 1px; }
   .chip { padding: 5px 6px; gap: 3px; }
   .status { font-size: 12px; }
-  .grid-settings, .display-tools label { gap: 5px; }
-  .display-tools output { min-width: 39px; }
+}
+
+/* 小屏横握时，收藏、最近使用和风格筛选共用一行。 */
+@container (max-width: 290px) {
+  .chips { gap: 4px; }
+  .chip { padding-inline: 4px; font-size: 12px; }
+  #style-filter { padding-inline: 3px; font-size: 12px; }
 }
 
 /* 触屏没有悬停。留出独立的点按区域，图标本身仍打开详情。 */
@@ -1542,7 +1578,7 @@ kbd {
   :root { --topbar: 98px; }
   .topbar {
     display: grid;
-    grid-template-columns: 1fr auto auto auto;
+    grid-template-columns: 1fr auto auto;
     gap: 8px 12px;
     padding-block: 10px;
   }

@@ -129,7 +129,10 @@ test('收藏和最近使用：存在浏览器里，刷新后还在', async ({ pa
 
 test('关于页有五个图标库的许可证全文', async ({ page }) => {
   await openApp(page);
+  await page.click('#settings summary');
   await page.click('.topbar [data-about]');
+  await expect(page.locator('#about')).toBeVisible();
+  await expect(page.locator('#settings .preferences')).toBeHidden();
   await expect(page.locator('#licenses h3')).toHaveText(['Lucide 许可证', 'Tabler Icons 许可证', 'Phosphor Icons 许可证', 'Heroicons 许可证', 'Bootstrap Icons 许可证']);
   await expect(page.locator('#licenses')).toContainText('ISC License');
   await expect(page.locator('#licenses')).toContainText('Cole Bemis');

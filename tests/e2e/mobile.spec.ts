@@ -27,6 +27,8 @@ test('手机：小屏筛选无结果时，点一下查看其他库的匹配结�
 test('手机：用手指画圆能找到圆形图标', async ({ page }) => {
   await openApp(page);
   await waitForSketch(page);
+  const actions = page.locator('.pad-actions button:visible');
+  await expect(actions).toHaveText(['贴图找图标']);
   const box = (await page.locator('#pad').boundingBox())!;
   const points = shapes.circle[0].map(([x, y]: number[]) => ({ x: box.x + x * box.width, y: box.y + y * box.height }));
 
@@ -41,6 +43,12 @@ test('手机：用手指画圆能找到圆形图标', async ({ page }) => {
   await expect.poll(() => names(page, 10)).toContain('circle');
   // 画的时候页面不应该跟着滚动
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.locator('#pad').boundingBox()).toEqual(box);
+  await expect(actions).toHaveText(['撤销', '橡皮', '清空', '贴图找图标']);
+  await page.locator('#clear').tap();
+  await expect(actions).toHaveText(['撤销', '贴图找图标']);
+  await page.locator('#undo').tap();
+  await expect.poll(() => names(page, 10)).toContain('circle');
 });
 
 test('手机：点开图标、换色、复制', async ({ page }) => {
@@ -59,9 +67,14 @@ test('手机：最紧凑的网格也能单独点按快捷复制或打开详情',
   await openApp(page);
   await waitForAll(page);
   await page.fill('#query', '购物车');
+  const settings = page.locator('#settings summary');
+  await settings.tap();
+  await expect(page.locator('.preferences')).toBeInViewport({ ratio: 1 });
   await page.uncheck('#show-names');
   await page.fill('#grid-size', '20');
   await page.selectOption('#quick-mode', 'app');
+  await settings.tap();
+  await expect(page.locator('.preferences')).toBeHidden();
   await page.locator('.quick-copy').first().tap();
   await expect(page.locator('#toast')).toContainText('已复制 SVG 图片');
   await expect(page.locator('#detail')).toBeHidden();

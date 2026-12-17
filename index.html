@@ -27,8 +27,31 @@
       <button id="multi" class="chip" type="button" aria-pressed="false" aria-controls="grid selection-bar" title="多选图标，统一换色并打包下载" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7.5 12 3 3 6-6"/></svg>多选<span id="multi-count" hidden></span>
       </button>
-      <a class="repo" href="https://github.com/GitHubxsy/findicon" target="_blank" rel="noreferrer">GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
-      <button class="link about-link" type="button" data-about>关于</button>
+      <details id="settings">
+        <summary class="chip" title="图标大小、名称、快捷复制和网站信息">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>设置
+        </summary>
+        <div class="preferences">
+          <div class="size-row">
+            <label for="grid-size">图标大小</label>
+            <input type="range" id="grid-size" min="20" max="48" step="2" value="32" />
+            <output for="grid-size" id="grid-value">32 px</output>
+          </div>
+          <label class="switch">显示图标名称 <input type="checkbox" id="show-names" checked /></label>
+          <label>快捷复制
+            <select id="quick-mode" class="select" aria-label="快捷复制方式" aria-describedby="quick-hint">
+              <option value="app">SVG 到 App</option>
+              <option value="code">SVG 代码</option>
+              <option value="png">透明 PNG</option>
+            </select>
+          </label>
+          <p class="muted" id="quick-hint">点图标右上角复制，自动记住上次使用的方式。</p>
+          <div class="site-links">
+            <button class="link about-link" type="button" data-about>关于与许可证</button>
+            <a class="repo" href="https://github.com/GitHubxsy/findicon" target="_blank" rel="noreferrer">GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+          </div>
+        </div>
+      </details>
     </header>
 
     <div id="selection-bar" role="group" aria-label="多选操作" hidden>
@@ -83,27 +106,12 @@
           <button type="button" class="chip" data-view="recent" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>最近使用 <span data-view-count="recent">0</span></button>
         </div>
         <p id="status" class="status" role="status"><!--status--></p>
-        <div class="display-tools">
-          <select id="style-filter" class="select" aria-label="按风格筛选">
-            <option value="all">全部风格</option>
-            <option value="stroke">线性</option>
-            <option value="fill">实心</option>
-            <option value="duotone">双色</option>
-          </select>
-          <div class="grid-settings">
-            <label>大小 <input type="range" id="grid-size" min="20" max="48" step="2" value="32" aria-label="图标大小" /></label>
-            <output for="grid-size" id="grid-value">32 px</output>
-            <label><input type="checkbox" id="show-names" checked />名称</label>
-          </div>
-          <label class="quick-pref" title="点图标右上角的复制按钮。也会记住在详情中上次复制的方式。">
-            快捷复制
-            <select id="quick-mode" class="select" aria-label="快捷复制方式">
-              <option value="app">SVG 到 App</option>
-              <option value="code">SVG 代码</option>
-              <option value="png">透明 PNG</option>
-            </select>
-          </label>
-        </div>
+        <select id="style-filter" class="select" aria-label="按风格筛选">
+          <option value="all">全部风格</option>
+          <option value="stroke">线性</option>
+          <option value="fill">实心</option>
+          <option value="duotone">双色</option>
+        </select>
       </div>
 
       <section class="results">
