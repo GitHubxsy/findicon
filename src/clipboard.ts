@@ -60,11 +60,15 @@ async function copyCode(svg: string) {
   }
 }
 
+/** Safari 要求在点击时立即写入，不能先等待图片编码。 */
+export async function writePng(png: Blob | Promise<Blob>) {
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+}
+
 export async function writeIcon(svg: string, mode: CopyMode, size: number) {
   if (mode === 'code') return copyCode(svg);
-  // 一次只写一种图片，避免接收端优先粘贴源码或位图。Safari 要求在点击时立即写入。
-  const item = mode === 'app'
-    ? new ClipboardItem({ [SVG]: new Blob([svgForApp(svg)], { type: SVG }) })
-    : new ClipboardItem({ 'image/png': renderPng(svg, size) });
+  if (mode === 'png') return writePng(renderPng(svg, size));
+  // 一次只写一种图片，避免接收端优先粘贴源码或位图。
+  const item = new ClipboardItem({ [SVG]: new Blob([svgForApp(svg)], { type: SVG }) });
   await navigator.clipboard.write([item]);
 }

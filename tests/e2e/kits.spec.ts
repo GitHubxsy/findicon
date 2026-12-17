@@ -132,3 +132,96 @@ test('多标题链接直接显示配套，后续图标库加载时保留已替�
   await expect(page.locator('[data-library=lucide]')).toHaveCount(0);
   await expect(page.locator('[data-library=heroicons] .kit-slot').first()).toHaveAttribute('title', /shopping-cart-solid$/);
 });
+
+test('整排复制：真实剪贴板里的透明 PNG 与预览一致，下载保留换图、顺序及许可', async ({ page }) => {
+  await page.goto('./?q=下单→支付→发货→签收');
+  await waitForAll(page);
+  const row = page.locator('[data-library=lucide]');
+  await row.locator('.kit-slot').last().click();
+  await page.click('#picker-icons [title=clipboard-check]');
+  await row.locator('.kit-use').click();
+  await expect(page.locator('#download-zip')).toBeVisible();
+  await page.click('#kit-combine');
+  await expect(page.locator('#row-arrows')).toBeChecked();
+  await expect(page.locator('#row-labels')).toBeChecked();
+  await page.fill('#color-hex', '#1A73E8');
+  await page.fill('#stroke-width', '1.5');
+  await page.click('#copy-row');
+  await expect(page.locator('#toast')).toContainText('已复制整排');
+  await expect(page.locator('[data-view-count=recent]')).toHaveText('4');
+  await expect(page.locator('#quick-mode')).toHaveValue('app');
+  const image = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    const bitmap = await createImageBitmap(await item.getType('image/png'));
+    const { width, height } = bitmap;
+    const ctx = new OffscreenCanvas(width, height).getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    const preview = document.querySelector<HTMLImageElement>('#row-preview img')!;
+    await preview.decode();
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(preview, 0, 0);
+    const other = ctx.getImageData(0, 0, width, height).data;
+    const match = pixels.every((value, i) => i % 4 !== 3 || value === other[i]);
+    const arrow = ctx.getImageData(width / 4, 0, 1, height).data.some((v, i) => i % 4 === 3 && v > 80);
+    let blue = 0, text = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] !== 255) continue;
+      if (pixels[i] === 26 && pixels[i + 1] === 115 && pixels[i + 2] === 232) blue++;
+      if (i / 4 / width > height * 0.6) text++;
+    }
+    return { width, height, corner: pixels[3], match, arrow, blue, text };
+  });
+  expect(image).toMatchObject({ width: 2160, height: 438, corner: 0, match: true, arrow: true });
+  expect(image.blue).toBeGreaterThan(1000);
+  expect(image.text).toBeGreaterThan(100);
+
+  await page.uncheck('#row-arrows');
+  await page.uncheck('#row-labels');
+  await page.click('.swatch[data-color="#ffffff"]');
+  await expect(page.locator('#row-preview')).toHaveCSS('background-color', 'rgb(48, 48, 56)');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download-row')]);
+  const png = await readFile(await download.path());
+  expect(png.toString()).toContain('lucide:shopping-cart · ISC\nlucide:credit-card · ISC\nlucide:truck · ISC\nlucide:clipboard-check');
+  expect(png.toString()).toContain('Permission to use, copy, modify');
+  const plain = await page.evaluate(async data => {
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))]));
+    const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    const gap = ctx.getImageData(image.width / 4, 0, 1, image.height).data;
+    const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+    return { height: image.height, clear: gap.every(v => v === 0), white: pixels.some((v, i) =>
+      i % 4 === 0 && v === 255 && pixels[i + 1] === 255 && pixels[i + 2] === 255 && pixels[i + 3] === 255) };
+  }, png.toString('base64'));
+  expect(plain).toEqual({ height: 318, clear: true, white: true });
+  await page.click('#batch-back');
+  await row.locator('.kit-use').click();
+  await expect(page.locator('#row-labels')).not.toBeChecked();
+  await expect(page.locator('#row-arrows')).not.toBeChecked();
+  await page.click('#kit-separate');
+  await expect(page.locator('[data-format=svg]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#batch-list .name')).toHaveText(['下单', '支付', '发货', '签收']);
+});
+
+test('整排复制：标题过长时可取消标题继续，拒绝写入后还能下载', async ({ page }) => {
+  await page.goto('./?q=支付、' + '支付'.repeat(24));
+  await waitForAll(page);
+  const row = page.locator('[data-library=lucide]');
+  await row.locator('.kit-slot').last().click();
+  await page.fill('#picker-query', '支付');
+  await page.click('#picker-icons [title=credit-card]');
+  await row.locator('.kit-use').click();
+  await page.click('#kit-combine');
+  await expect(page.locator('#row-arrows')).not.toBeChecked();
+  await expect(page.locator('#row-hint')).toContainText('标题太长');
+  await expect(page.locator('#copy-row')).toBeDisabled();
+  await page.uncheck('#row-labels');
+  await page.evaluate(() => {
+    navigator.clipboard.write = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+  });
+  await page.click('#copy-row');
+  await expect(page.locator('#toast')).toContainText('复制失败');
+  await expect(page.locator('[data-view-count=recent]')).toHaveText('0');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download-row')]);
+  expect(download.suggestedFilename()).toBe('findicon-row-2.png');
+});

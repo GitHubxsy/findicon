@@ -149,7 +149,7 @@
       </div>
       <div id="kit-examples" aria-label="配套示例" role="group">
         <span>试试</span>
-        <button type="button" data-titles="下单、支付、发货、签收">电商流程</button>
+        <button type="button" data-titles="下单 → 支付 → 发货 → 签收">电商流程</button>
         <button type="button" data-titles="获客、转化、留存、复购">用户增长</button>
         <button type="button" data-titles="市场调研、需求分析、产品设计、开发测试、上线运营">产品研发</button>
         <button type="button" data-titles="项目背景、目标、执行、成果、复盘">项目汇报</button>
@@ -181,6 +181,14 @@
         <h2 id="batch-title"></h2>
         <p class="muted" id="batch-note">点图标移出，按选择顺序打包</p>
         <div id="batch-list"></div>
+        <div id="row-info" hidden>
+          <button type="button" id="row-preview" title="点击放大预览" aria-haspopup="dialog" aria-label="放大整排预览"></button>
+          <div class="row-options">
+            <label><input type="checkbox" id="row-labels" checked />带标题</label>
+            <label><input type="checkbox" id="row-arrows" />加箭头</label>
+            <span id="row-size" class="muted"></span>
+          </div>
+        </div>
       </div>
       <div class="detail-info">
       <div id="detail-preview" class="preview"></div>
@@ -220,7 +228,14 @@
         <span id="stroke-value" class="muted"></span>
         <button id="stroke-reset" class="button small" type="button">还原</button>
       </div>
-      <div class="colors export">
+      <div id="kit-export" class="colors export" hidden>
+        <span class="colors-label">导出</span>
+        <div class="filters" role="group" aria-label="整套导出方式">
+          <button id="kit-separate" type="button" aria-pressed="true">分开打包</button>
+          <button id="kit-combine" type="button" aria-pressed="false">合成一张</button>
+        </div>
+      </div>
+      <div class="colors export" id="format-row">
         <span class="colors-label">格式</span>
         <div class="filters" role="group" aria-label="导出格式">
           <button type="button" data-format="svg" aria-pressed="true">SVG</button>
@@ -244,11 +259,14 @@
         <p id="app-hint" class="muted">在应用画布上粘贴。若无法识别，可试「复制 SVG 代码」。</p>
       </div>
       <div id="batch-actions" hidden>
-        <p class="muted">ZIP 内含图标文件、来源和许可证说明。</p>
+        <p id="zip-hint" class="muted">ZIP 内含图标文件、来源和许可证说明。</p>
+        <p id="row-hint" class="muted" role="status" hidden></p>
         <div class="dialog-actions">
             <button id="batch-back" class="button" type="button">继续选择</button>
             <button id="batch-add" class="button" type="button" hidden>加入多选</button>
             <button id="download-zip" class="button primary" type="button">下载 ZIP</button>
+            <button id="download-row" class="button" type="button" hidden>下载 PNG</button>
+            <button id="copy-row" class="button primary" type="button" aria-describedby="row-hint" hidden>复制整排</button>
         </div>
       </div>
       </div>
@@ -257,6 +275,11 @@
         <p id="similar-note" class="muted"></p>
         <div id="similar" class="similar-grid"></div>
       </section>
+    </dialog>
+
+    <dialog id="row-zoom" class="dialog" aria-label="整排大图">
+      <button class="dialog-close" type="button" data-close aria-label="关闭">×</button>
+      <div tabindex="0" aria-label="整排图片，超出屏幕时可左右滚动"></div>
     </dialog>
 
     <dialog id="about" class="dialog wide">

@@ -1229,6 +1229,46 @@ body:not(.styled-icons) #preview-style { display: none; }
   grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
 }
 
+#row-preview {
+  display: block;
+  width: 100%;
+  height: 156px;
+  margin-top: 12px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: zoom-in;
+}
+
+#row-preview img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#row-preview:not(:disabled):hover { border-color: var(--accent); }
+#batch-info:has(#row-info:not([hidden])) h2::after {
+  content: '点图放大';
+  margin-left: 10px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+#row-preview.dark, #row-zoom.dark { background: #303038; border-color: #484852; }
+#row-zoom { width: fit-content; max-width: calc(100vw - 24px); padding: 40px 12px 18px; }
+#row-zoom.dark .dialog-close { color: white; }
+#row-zoom.dark .dialog-close:hover { background: #484852; }
+#row-zoom > div { overflow-x: auto; overscroll-behavior: contain; }
+#row-zoom img {
+  display: block;
+  width: clamp(calc(var(--items) * 100px), 100vw - 48px, calc(var(--items) * 180px));
+  cursor: zoom-out;
+}
+.row-options, .row-options label { display: flex; align-items: center; }
+.row-options { flex-wrap: wrap; gap: 0 16px; margin-top: 6px; font-size: 13px; }
+.row-options label { gap: 6px; min-height: 36px; cursor: pointer; }
+.row-options input { width: 16px; height: 16px; margin: 0; }
+.row-options label:has(:disabled) { color: var(--muted); cursor: default; }
+#row-size { margin: 0 0 0 auto; font-variant-numeric: tabular-nums; }
+#kit-export .filters { background: var(--bg); border: 1px solid var(--line); }
+#kit-export [aria-pressed=true] { color: var(--accent); background: var(--accent-soft); font-weight: 600; box-shadow: none; }
+
 /* 整套配图：每行一个图标库，桌面和触屏均可点任意一格手动换图。 */
 #kit, #kit-picker { overscroll-behavior: contain; }
 #kit {
@@ -1536,6 +1576,8 @@ body:not(.styled-icons) #preview-style { display: none; }
   .kit-slot svg { width: 28px; height: 28px; }
   #picker-icons { grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); }
   #detail { padding: 16px; }
+  #row-preview { height: 116px; margin-top: 8px; }
+  .row-options { gap: 0 10px; }
   .preview { height: 120px; }
   .preview svg { width: 80px; height: 80px; }
   .detail-info .meta { font-size: 13px; }
@@ -1710,6 +1752,9 @@ body:not(.styled-icons) #preview-style { display: none; }
   #kit, #kit-picker { padding: 12px; }
   .kit-slots { grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); }
   #batch-actions .dialog-actions { gap: 4px; font-size: 13px; }
+  #row-preview { height: 88px; }
+  .row-options { gap: 0 6px; }
+  #row-size { font-size: 11px; }
 }
 
 @media (560px < width <= 760px) and (height > 540px) {

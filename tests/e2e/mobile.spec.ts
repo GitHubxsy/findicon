@@ -154,6 +154,15 @@ test('手机：小屏横竖切换能比较整套、换图并导出', async ({ pa
   await page.locator('.kit-use').tap();
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(page.locator('#batch-list .name')).toHaveText(['获客', '转化', '留存', '复购']);
+  await page.locator('#kit-combine').tap();
+  await page.locator('#row-preview').tap();
+  await expect(page.locator('#row-zoom img')).toHaveAttribute('alt', '获客、转化、留存、复购');
+  const strip = page.locator('#row-zoom > div');
+  expect(await strip.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  await page.locator('#row-zoom [data-close]').tap();
+  await expect(page.locator('#copy-row')).toBeEnabled();
+  expect(await page.locator('#detail').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.locator('#kit-separate').tap();
   await page.locator('[data-format=png]').tap();
   await page.selectOption('#png-size', '128');
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#download-zip').tap()]);

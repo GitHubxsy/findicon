@@ -1,6 +1,6 @@
 import './style.css';
 import { cellHtml, escapeHtml, sourceLabel } from './cell.ts';
-import { canCopyImage, writeIcon, type CopyMode } from './clipboard.ts';
+import { canCopyImage, writeIcon, writePng, type CopyMode } from './clipboard.ts';
 import { loadIcons, type IconBatch, type Library } from './data.ts';
 import { DrawPad, FRAME } from './draw-pad.ts';
 import { renderPng } from './export-png.ts';
@@ -9,6 +9,7 @@ import { keywordMatcher } from './keywords.ts';
 import { bindKit } from './kit-dialog.ts';
 import { splitTitles, type KitItem } from './kits.ts';
 import { isLight, parseColor, recolor } from './recolor.ts';
+import { bindRowPreview } from './row-preview.ts';
 import { bindSelection } from './selection.ts';
 import { SketchSearch } from './sketch/client.ts';
 import { imageToStrokes } from './sketch/from-image.ts';
@@ -92,6 +93,7 @@ const kit = bindKit(icons, (term, look, library) => {
 }, openBatch, thumbnail);
 /** 配套预览独立于原有多选。同一图标可以对应多个标题，直接打包时按位置保留。 */
 let kitBatch: KitItem[] | null = null;
+const rowPreview = bindRowPreview(renderColor);
 const batchItems = () => kitBatch ? kitBatch.map(({ index }) => icons[index]) : selection.items;
 let packing: AbortController | null = null;
 const libraryInfo = new Map<string, Library>();
@@ -450,7 +452,18 @@ function renderColor() {
     const preview = $('#detail-preview');
     preview.innerHTML = coloredSvg(selected);
     preview.classList.toggle('dark', dark);
+  } else if (kitBatch && rowPreview.active) {
+    const items = batchItems();
+    const library = libraryInfo.get(items[0].source);
+    const notice = items.map(icon => `${icon.id} · ${icon.license}`);
+    if (library) notice.push('', `${library.name} ${library.version} · ${library.url}`, '', library.license);
+    const row = kitBatch.map(({ index, label }) => ({ svg: coloredSvg(icons[index]), label }));
+    void rowPreview.render(row, color ?? '#202339', dark, notice.join('\n'));
   } else selection.preview(coloredSvg, dark, kitBatch);
+  renderColorControls();
+}
+
+function renderColorControls() {
   // 正在输入色值时不改写输入框
   const hex = $<HTMLInputElement>('#color-hex');
   if (document.activeElement !== hex) {
@@ -485,7 +498,7 @@ function rememberColor() {
   if (!color || PALETTE.includes(color) || recentColors[0] === color) return;
   recentColors = [color, ...recentColors.filter((value) => value !== color)].slice(0, RECENT_COLORS);
   storage.save('colors', recentColors);
-  renderColor();
+  renderColorControls();
 }
 
 /** 名称里的单词，用来判断两个图标是不是同一类东西 */
@@ -694,7 +707,7 @@ function prepareExport(icon: IconRecord | null, items: KitItem[] | null = null) 
   $('#batch-info').hidden = $('#batch-actions').hidden = !!icon;
   detail.setAttribute('aria-labelledby', icon ? 'detail-name' : 'batch-title');
   if (!icon) $('#weights-row').hidden = true;
-  renderColor();
+  rowPreview.prepare(items ? $<HTMLTextAreaElement>('#kit-input').value : '');
   renderStroke();
   detail.scrollTop = 0;
 }
@@ -703,7 +716,6 @@ function openBatch(items: KitItem[] | null = null) {
   prepareExport(null, items);
   $('#batch-list').scrollTop = 0;
   $('#batch-note').textContent = items ? '按小标题顺序打包，点图标可移出本次导出' : '点图标移出，按选择顺序打包';
-  $('#batch-add').hidden = !items;
   $('#batch-back').textContent = items ? '返回调整' : '继续选择';
   detail.showModal();
 }
@@ -851,6 +863,23 @@ async function downloadPng(icon: IconRecord) {
     markUsed(icon);
   } catch {
     showToast('PNG 生成失败');
+  }
+}
+
+async function exportRow(copy: boolean) {
+  const png = rowPreview.png;
+  if (!kitBatch || !png) return;
+  const items = batchItems();
+  try {
+    if (copy) {
+      await writePng(png);
+      showToast('已复制整排图片');
+    } else {
+      saveFile(png, `findicon-row-${items.length}.png`);
+    }
+    markUsed(...items);
+  } catch {
+    showToast(copy ? '复制失败，请检查剪贴板权限或下载 PNG' : 'PNG 生成失败');
   }
 }
 
@@ -1003,6 +1032,8 @@ function bindEvents() {
     selection.setActive(true);
   });
   $('#batch-open').addEventListener('click', () => openBatch());
+  $('#copy-row').addEventListener('click', () => void exportRow(true));
+  $('#download-row').addEventListener('click', () => void exportRow(false));
   $('#batch-add').addEventListener('click', () => {
     if (kitBatch && !packing && selection.addKit(kitBatch)) {
       detail.close();
@@ -1032,6 +1063,7 @@ function bindEvents() {
     // close 是异步事件，快速前进或重新打开时，旧弹窗的事件不能操作新弹窗。
     if (detail.open) return;
     packing?.abort();
+    rowPreview.clear();
     if (view !== 'all') update();
     // 浏览器后退触发的关闭，网址已经恢复，无需再改历史记录。
     if (!new URLSearchParams(location.search).has('icon')) return;
@@ -1084,7 +1116,7 @@ function bindEvents() {
   hex.addEventListener('change', () => {
     if (parseColor(hex.value)) rememberColor();
     hex.blur();
-    renderColor();
+    renderColorControls();
   });
 
   $<HTMLInputElement>('#stroke-width').addEventListener('input', (event) => {
