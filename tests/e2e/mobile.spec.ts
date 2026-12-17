@@ -62,6 +62,31 @@ test('手机：点开图标、换色、复制', async ({ page }) => {
   expect(box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test('手机：浅色预览不挤占首屏，窄屏也能一键还原', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./?q=支付&source=lucide');
+  await waitForAll(page);
+  const first = page.locator('.cell').first();
+  const top = (await first.boundingBox())!.y;
+  await first.tap();
+  await page.locator('.swatch[data-color="#ffffff"]').tap();
+  await page.fill('#stroke-width', '1.25');
+  await page.locator('#detail [data-close]').tap();
+  await expect(page).toHaveURL(url => !url.searchParams.has('icon'));
+  await expect(first.locator('svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)');
+  await expect(first).toHaveCSS('background-color', 'rgb(48, 48, 56)');
+  expect((await first.boundingBox())!.y).toBe(top);
+  await expect(page.locator('.cell').nth(11)).toBeInViewport({ ratio: 1 });
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  const reset = page.locator('#preview-reset');
+  await expect(reset).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await reset.tap();
+  await expect(page.locator('#preview-style')).toBeHidden();
+  await expect(first).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+});
+
 test('手机：最紧凑的网格也能单独点按快捷复制或打开详情', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await openApp(page);

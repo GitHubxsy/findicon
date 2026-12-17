@@ -43,10 +43,14 @@ export function parseColor(text: string) {
   return `#${rgb.slice(1).map((part) => Number(part).toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** 颜色是否浅到在浅色背景上看不清 */
+/** 与白底对比度不足 3:1 时切换为深底，避免亮黄、青色等在白底上看不清。 */
 export function isLight(color: string) {
   const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
   if (!hex) return false;
-  const [r, g, b] = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
-  return (r * 299 + g * 587 + b * 114) / 1000 > 200;
+  const [r, g, b] = [0, 2, 4].map((offset) => {
+    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (luminance + 0.05) < 3;
 }

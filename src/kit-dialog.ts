@@ -9,6 +9,7 @@ export function bindKit(
   icons: IconRecord[],
   search: (title: string, style: IconStyle, source?: IconSource) => number[],
   preview: (items: KitItem[]) => void,
+  thumbnail: (index: number) => string,
 ) {
   const dialog = $<HTMLDialogElement>('#kit');
   const input = $<HTMLTextAreaElement>('#kit-input');
@@ -55,7 +56,7 @@ export function bindKit(
         const icon = index === undefined ? null : icons[index];
         const hint = escapeHtml(`${icon ? '替换' : '补选'}「${titles[i]}」 · ${library}${icon ? ` · ${icon.name}` : ''}`);
         return `<button type="button" class="kit-slot${icon ? '' : ' missing'}" data-slot="${i}" title="${hint}" aria-label="${hint}">
-          ${icon?.svg ?? '<strong>＋</strong>'}<span>${escapeHtml(titles[i])}</span></button>`;
+          ${index === undefined ? '<strong>＋</strong>' : thumbnail(index)}<span>${escapeHtml(titles[i])}</span></button>`;
       });
       return `<section class="kit-row" data-library="${source}" aria-label="${library}">
         <div><strong>${library}</strong>${missing ? `<small>待补 ${missing} 项</small>` : ''}</div>
@@ -120,7 +121,7 @@ export function bindKit(
       const icon = icons[index];
       const name = escapeHtml(icon.name);
       return `<button type="button" data-choice="${index}" title="${name}" aria-pressed="${index === editing.index}">
-        ${icon.svg}<span class="name">${name}</span></button>`;
+        ${thumbnail(index)}<span class="name">${name}</span></button>`;
     }).join(''));
     shown += next.length;
     more.hidden = shown >= choices.length;

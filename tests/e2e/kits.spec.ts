@@ -64,6 +64,15 @@ test('粘贴多行标题后比较整套，单独替换并按标题顺序导出�
   }
   await page.click('#batch-back');
   await expect(page.locator('#multi-count')).toHaveText('1');
+  // 返回原来的选图界面，之前替换的图标和新开的候选都与 ZIP 一致。
+  const replacement = row.locator('.kit-slot').last();
+  await expect(replacement.locator('svg')).toHaveCSS('stroke', 'rgb(79, 70, 229)');
+  await expect(replacement.locator('svg')).toHaveCSS('stroke-width', '1.25px');
+  await replacement.click();
+  const choice = page.locator('#picker-icons [title=clipboard-check] svg');
+  await expect(choice).toHaveCSS('stroke', 'rgb(79, 70, 229)');
+  await expect(choice).toHaveCSS('stroke-width', '1.25px');
+  await page.keyboard.press('Escape');
   await row.locator('.kit-use').click();
   await page.click('#batch-add');
   await expect(page.locator('#kit')).toBeHidden();

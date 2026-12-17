@@ -89,7 +89,7 @@ const selection = bindSelection(grid, icons, showToast);
 const kit = bindKit(icons, (term, look, library) => {
   // 自动配套只用可靠的场景映射；手动替换时可以在指定库里搜到更多相关标签。
   return filterIcons(library ?? 'all', 'all', look, term, library === undefined);
-}, openBatch);
+}, openBatch, thumbnail);
 /** 配套预览独立于原有多选。同一图标可以对应多个标题，直接打包时按位置保留。 */
 let kitBatch: KitItem[] | null = null;
 const batchItems = () => kitBatch ? kitBatch.map(({ index }) => icons[index]) : selection.items;
@@ -333,17 +333,18 @@ function showMatches(matches: SketchMatch[], timing: SearchTiming) {
     .flatMap(({ index, score }) => (sketchShown.get(index) ?? [index]).map((shown) => ({ index: shown, score })))
     .filter((match) => match.index < icons.length);
   scores = new Map(matches.map((match) => [match.index, match.score]));
-  show(
-    matches.map((match) => match.index),
-    `手绘匹配：最相似的 ${matches.length} 个，越靠前越像`,
-  );
+  const caption = document.createElement('span');
+  caption.innerHTML = `手绘匹配<span>：最相似的</span> ${matches.length} 个<span>，越靠前越像</span>`;
+  caption.title = caption.textContent;
+  caption.className = 'match-count';
+  show(matches.map((match) => match.index), caption);
 }
 
-function show(indices: number[], message: string) {
+function show(indices: number[], message: string | HTMLElement) {
   visible = indices;
   rendered = 0;
   grid.textContent = '';
-  status.textContent = message;
+  status.replaceChildren(message);
   empty.hidden = indices.length > 0;
   if (!indices.length) renderEmpty();
   renderMore();
@@ -381,6 +382,7 @@ function renderMore() {
   const html = visible
     .slice(rendered, rendered + BATCH)
     .map((index) => cellHtml(icons[index], index, {
+      preview: thumbnail(index),
       favorite: favorites.has(icons[index].id), score: scores.get(index), picked: selection.pressed(index), quickCopy: true,
     }));
   grid.insertAdjacentHTML('beforeend', html.join(''));
@@ -400,6 +402,32 @@ const observer = new IntersectionObserver(
 
 /** 按当前颜色和粗细输出的 SVG */
 const coloredSvg = (icon: IconRecord) => recolor(restroke(icon.svg, thickness), color);
+
+/** 五个开源库都用 currentColor，可调描边都在 24×24 的根元素上，直接由 CSS 同步。
+ * 自有图标可能写死颜色、使用不同画布或多种线宽，复用导出时的换色和缩放。 */
+function thumbnail(index: number) {
+  const icon = icons[index];
+  return icon.source === 'custom'
+    ? `<span class="custom-icon" data-custom="${index}">${coloredSvg(icon)}</span>`
+    : icon.svg;
+}
+
+function renderPreviewStyle() {
+  const { body } = document;
+  body.style.setProperty('--icon-color', color);
+  body.style.setProperty('--icon-width', thickness?.toString() ?? null);
+  body.classList.toggle('styled-icons', color !== null || thickness !== null);
+  body.classList.toggle('adjust-width', thickness !== null);
+  body.classList.toggle('light-ink', color !== null && isLight(color));
+  // 不重建列表：已加载的格子、多选状态、焦点和滚动位置都保留。
+  for (const slot of document.querySelectorAll<HTMLElement>('.custom-icon')) {
+    slot.innerHTML = coloredSvg(icons[Number(slot.dataset.custom)]);
+  }
+
+  $('#preview-dot').hidden = color === null;
+  $('#preview-values').textContent = [color?.toUpperCase(), thickness === null ? '' : `线宽 ${thickness}`]
+    .filter(Boolean).join(' · ');
+}
 
 /** 粗细滑块：只有用描边画的图标才显示 */
 function renderStroke() {
@@ -441,6 +469,14 @@ function renderColor() {
 
 function setColor(next: string | null) {
   color = next;
+  renderPreviewStyle();
+  renderColor();
+}
+
+function setThickness(next: number | null) {
+  thickness = next;
+  renderPreviewStyle();
+  renderStroke();
   renderColor();
 }
 
@@ -529,7 +565,7 @@ function showSimilar(candidates: SketchMatch[]) {
     .map(({ index }) => {
       const icon = icons[index];
       const title = `${icon.name} · 来源：${sourceLabel(icon)}`;
-      return `<button class="similar-cell" type="button" data-index="${index}" title="${escapeHtml(title)}" aria-label="${escapeHtml(icon.name)}">${icon.svg}</button>`;
+      return `<button class="similar-cell" type="button" data-index="${index}" title="${escapeHtml(title)}" aria-label="${escapeHtml(icon.name)}">${thumbnail(index)}</button>`;
     })
     .join('');
 }
@@ -1052,14 +1088,14 @@ function bindEvents() {
   });
 
   $<HTMLInputElement>('#stroke-width').addEventListener('input', (event) => {
-    thickness = Number((event.target as HTMLInputElement).value);
-    renderStroke();
-    renderColor();
+    setThickness(Number((event.target as HTMLInputElement).value));
   });
-  $('#stroke-reset').addEventListener('click', () => {
+  $('#stroke-reset').addEventListener('click', () => setThickness(null));
+  $('#preview-reset').addEventListener('click', () => {
+    color = null;
     thickness = null;
-    renderStroke();
-    renderColor();
+    renderPreviewStyle();
+    status.focus({ preventScroll: true });
   });
 
   $('#similar-find').addEventListener('click', findSimilar);

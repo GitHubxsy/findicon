@@ -16,6 +16,46 @@ async function readSvg(page: Page) {
   return result;
 }
 
+test('连续搜索：悬停时的颜色、线宽与快捷复制一致，键盘还原保留筛选和多选', async ({ page }) => {
+  await page.goto('./?q=购物车&source=lucide');
+  await waitForAll(page);
+  const first = page.locator('.cell').first();
+  const icon = first.locator('svg');
+  const reset = page.getByRole('button', { name: '还原颜色和线宽' });
+  await expect(reset).toBeHidden();
+  await first.click();
+  await page.fill('#color-hex', '#1A73E8');
+  await page.fill('#stroke-width', '1.5');
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(url => !url.searchParams.has('icon'));
+  await page.fill('#query', '支付');
+  await expect(first.locator('.name')).toHaveText('credit-card');
+  await expect(page.locator('#preview-values')).toHaveText('#1A73E8 · 线宽 1.5');
+  await first.hover();
+  await expect(icon).toHaveCSS('stroke', 'rgb(26, 115, 232)');
+  await expect(icon).toHaveCSS('stroke-width', '1.5px');
+  await page.locator('.quick-copy').first().click();
+  await expect(page.locator('#toast')).toContainText('已复制 SVG 图片');
+  const { text } = await readSvg(page);
+  expect(text).toContain('stroke="#1a73e8"');
+  expect(text).toContain('stroke-width="1.5"');
+
+  await page.click('#multi');
+  await first.click();
+  await reset.press('Enter');
+  await expect(reset).toBeHidden();
+  await expect(page.locator('#status')).toBeFocused();
+  await expect(page.locator('#query')).toHaveValue('支付');
+  await expect(page.locator('[data-source=lucide]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(icon).toHaveCSS('stroke', 'rgb(32, 35, 57)');
+  await expect(icon).toHaveCSS('stroke-width', '2px');
+  await page.click('#batch-open');
+  await expect(page.locator('#color-hex')).toHaveValue('');
+  await expect(page.locator('#recent-colors [data-color="#1a73e8"]')).toBeVisible();
+  await expect(page.locator('#batch-list svg')).toHaveAttribute('stroke-width', '2');
+});
+
 test('复制到 App 写入矢量图片，保留路径、颜色、粗细和许可，复制代码仍是文本', async ({ page }) => {
   await page.goto('./?icon=lucide:shopping-cart');
   await page.fill('#color-hex', '#1A73E8');

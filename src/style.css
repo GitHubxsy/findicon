@@ -354,6 +354,43 @@ kbd {
   color: var(--muted);
 }
 
+.result-info, #preview-style {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+body:not(.styled-icons) #preview-style { display: none; }
+
+#preview-style {
+  flex: none;
+  gap: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#preview-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--icon-color);
+  box-shadow: inset 0 0 0 1px #20233920;
+}
+
+#preview-reset {
+  padding: 0 4px;
+  height: 28px;
+  margin-block: -6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+#preview-reset:hover { text-decoration: underline; }
+
 #style-filter { margin-left: auto; }
 
 #style-filter, #quick-mode {
@@ -628,6 +665,30 @@ kbd {
   width: var(--glyph);
   height: var(--glyph);
 }
+
+/* 只给缩略图着色，悬停、键盘焦点和多选的强调色留给边框和文字。 */
+:where(.glyph, .similar-cell, .kit-slot, #picker-icons button) > svg,
+.custom-icon {
+  color: var(--icon-color, var(--text));
+}
+
+.custom-icon { display: contents; }
+
+.adjust-width :where(.glyph, .similar-cell, .kit-slot, #picker-icons button) > svg[stroke-width] {
+  stroke-width: var(--icon-width);
+}
+
+/* 浅色图标只改变预览底色，缺项提示仍然用原来的样式。 */
+.light-ink :where(.tile, .similar-cell, .kit-slot:not(.missing), #picker-icons button) {
+  --surface: #303038;
+  --bg: #303038;
+  --line: #484852;
+  --muted: #dedee5;
+  --accent-soft: #393951;
+}
+
+.light-ink .tile:hover .name { color: var(--muted); }
+.light-ink .quick-copy:not(:hover, :focus-visible) { color: var(--muted); }
 
 .name {
   max-width: 100%;
@@ -1269,7 +1330,7 @@ kbd {
   flex: none;
 }
 
-.kit-slot span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; max-width: 100%; }
+.kit-slot > span:last-child { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; max-width: 100%; }
 .kit-slot.missing { background: #fffbeb; color: #a05b0c; border: 1px dashed #e8bd76; }
 .kit-slot:hover, .kit-slot:focus-visible, #picker-icons button:hover,
 #picker-icons [aria-pressed=true], .kit-use:not(:disabled) {
@@ -1532,13 +1593,39 @@ kbd {
 }
 
 /* 筛选区的可用空间还取决于画板是否占一列。 */
+@container (width > 480px) {
+  .styled-icons .result-info { flex: 1 1 0; min-width: 0; }
+}
+
+@container (max-width: 780px) {
+  /* 样式和手绘结果共用一行时，保留「手绘匹配 60 个」。 */
+  .styled-icons .match-count span { display: none; }
+}
+
 @container (max-width: 660px) {
   .toolbar .filters { gap: 0 6px; }
   .toolbar .filters button { flex: 1 0 20%; justify-content: center; }
 }
 
+/* 中等宽度仍然把收藏、数量、样式和风格筛选放在同一行。 */
+@container (480px < width <= 640px) {
+  .styled-icons .toolbar :is(.chip, #style-filter) {
+    padding-inline: 5px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .styled-icons .result-info { gap: 8px; }
+  .styled-icons .status { font-size: 12px; line-height: 16px; text-wrap: balance; }
+  #preview-style { gap: 4px; }
+}
+
+@container (480px < width <= 550px) {
+  .styled-icons .chips svg { display: none; }
+}
+
 @container (max-width: 480px) {
-  .status { order: 1; width: 100%; }
+  .result-info { order: 1; width: 100%; justify-content: space-between; gap: 4px; }
+  #preview-reset { margin-right: -4px; }
   #style-filter { padding-inline: 5px; }
 }
 
@@ -1548,6 +1635,7 @@ kbd {
   .toolbar .filters span { font-size: 10px; padding-inline: 1px; }
   .chip { padding: 5px 6px; gap: 3px; }
   .status { font-size: 12px; }
+  #preview-style { gap: 4px; }
 }
 
 /* 小屏横握时，收藏、最近使用和风格筛选共用一行。 */
@@ -1555,6 +1643,7 @@ kbd {
   .chips { gap: 4px; }
   .chip { padding-inline: 4px; font-size: 12px; }
   #style-filter { padding-inline: 3px; font-size: 12px; }
+  #preview-style { font-size: 11px; gap: 3px; }
 }
 
 /* 触屏没有悬停。留出独立的点按区域，图标本身仍打开详情。 */

@@ -105,7 +105,14 @@
           <button type="button" class="chip" data-view="favorites" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 18l-5.8 2.9 1.1-6.5-4.7-4.6 6.5-.9Z"/></svg>收藏 <span data-view-count="favorites">0</span></button>
           <button type="button" class="chip" data-view="recent" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>最近使用 <span data-view-count="recent">0</span></button>
         </div>
-        <p id="status" class="status" role="status"><!--status--></p>
+        <div class="result-info">
+          <p id="status" class="status" role="status" tabindex="-1"><!--status--></p>
+          <div id="preview-style">
+            <span id="preview-dot" aria-hidden="true"></span>
+            <span id="preview-values"></span>
+            <button id="preview-reset" type="button" aria-label="还原颜色和线宽" aria-describedby="preview-values">还原</button>
+          </div>
+        </div>
         <select id="style-filter" class="select" aria-label="按风格筛选">
           <option value="all">全部风格</option>
           <option value="stroke">线性</option>

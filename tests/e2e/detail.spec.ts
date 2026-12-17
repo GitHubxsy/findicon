@@ -86,6 +86,14 @@ test('相似图标：点了按钮才查找，点结果可以切换', async ({ pa
   const labels = await page.locator('.similar-cell').evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label')));
   expect(labels).toContain('arrow-left');
 
+  // 查找后调色，已显示的相似图标也要同步更新。
+  await page.click('.swatch[data-color="#ffffff"]');
+  await page.fill('#stroke-width', '1.25');
+  const arrow = page.locator('.similar-cell[title="arrow-left · 来源：Lucide"]');
+  await expect(arrow.locator('svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)');
+  await expect(arrow.locator('svg')).toHaveCSS('stroke-width', '1.25px');
+  await expect(arrow).toHaveCSS('background-color', 'rgb(48, 48, 56)');
+
   await page.locator('.similar-cell').first().click();
   await expect(page.locator('#detail-name')).not.toHaveText('');
   await expect(page.locator('#similar-find')).toBeVisible();
